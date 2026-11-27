@@ -12,6 +12,6 @@ html, body, #app {
   margin: 0;
   height: 100%;
   color: #EEEEEE;
-  font-family: 'Work Sans', sans-serif;
+  font-family: 'Work Sans', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   overflow: hidden;
 }

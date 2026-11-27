@@ -1,8 +1,25 @@
-import { app, clipboard, dialog, ipcMain, Menu, MenuItemConstructorOptions, nativeTheme, powerMonitor, safeStorage, screen, shell, Tray } from "electron";
+import {
+  app,
+  clipboard,
+  dialog,
+  ipcMain,
+  Menu,
+  MenuItemConstructorOptions,
+  nativeTheme,
+  powerMonitor,
+  safeStorage,
+  screen,
+  shell,
+  Tray,
+} from "electron";
 import log from "electron-log";
 import { getIconPath, v1ConfigMigration } from "./util";
 import { AppView } from "./services/windowmanager/appview";
-import { YTMViewSetupCompletionFlags, YTMViewSetupCompletionFlagsNames, YTMViewStatus } from "~shared/types";
+import {
+  YTMViewSetupCompletionFlags,
+  YTMViewSetupCompletionFlagsNames,
+  YTMViewStatus,
+} from "~shared/types";
 import CompanionServer from "./integrations/companion-server";
 import CustomCSS from "./integrations/custom-css";
 import DiscordPresence from "./integrations/discord-presence";
@@ -16,7 +33,9 @@ import { ServiceHost } from "./services/servicehost";
 import WatchDog from "./services/watchdog";
 import AutoUpdater from "./services/autoupdater";
 import ConfigStore from "./services/configstore";
-import IntegrationManager, { IntegrationManagerHook } from "./services/integrationmanager";
+import IntegrationManager, {
+  IntegrationManagerHook,
+} from "./services/integrationmanager";
 import YTMViewManager from "./services/ytmviewmanager";
 import ShortcutManager from "./services/shortcutmanager";
 import TaskbarManager from "./services/taskbarmanager";
@@ -29,6 +48,7 @@ import ProtocolManager from "./services/protocolmanager";
 import PlayerStateStore from "./services/playerstatestore";
 import ProtectedAPIManager from "./services/protectedapimanager";
 import { VideoType } from "~shared/playerstatestore/types";
+import { resolveLocale, t } from "~shared/i18n";
 
 declare const ALL_WINDOWS_VITE_DEV_SERVER_URL: string;
 
@@ -53,7 +73,7 @@ serviceCollection.addServices([
   TaskbarManager,
   ProtocolManager,
   // This will always go last as it depends on every service since it's an optional system and integrations can perform work with any service
-  IntegrationManager
+  IntegrationManager,
 ]);
 const serviceHost = new ServiceHost(serviceCollection);
 
@@ -77,7 +97,10 @@ if (!gotTheLock) {
       windowManager.getWindow("Main").showAndFocus();
     }
 
-    if (serviceHost.initialized) serviceHost.getService(ProtocolManager).handleYTMDProtocol(commandLine[commandLine.length - 1]);
+    if (serviceHost.initialized)
+      serviceHost
+        .getService(ProtocolManager)
+        .handleYTMDProtocol(commandLine[commandLine.length - 1]);
   });
 }
 
@@ -87,24 +110,42 @@ log.info("Application launched");
 app.enableSandbox();
 
 // appMenu allows for some basic windows management, editMenu allow for copy and paste shortcuts on MacOS
-const template: MenuItemConstructorOptions[] = [{ role: "appMenu", label: "YTMDesktop" }, { role: "editMenu" }];
-const builtMenu = process.platform === "darwin" ? Menu.buildFromTemplate(template) : null; // null for performance https://www.electronjs.org/docs/latest/tutorial/performance#8-call-menusetapplicationmenunull-when-you-do-not-need-a-default-menu
+const template: MenuItemConstructorOptions[] = [
+  { role: "appMenu", label: "YTMDesktop" },
+  { role: "editMenu" },
+];
+const builtMenu =
+  process.platform === "darwin" ? Menu.buildFromTemplate(template) : null; // null for performance https://www.electronjs.org/docs/latest/tutorial/performance#8-call-menusetapplicationmenunull-when-you-do-not-need-a-default-menu
 Menu.setApplicationMenu(builtMenu);
 
 // At this stage the next lifecycle is PreInitialized
 serviceHost.runNextLifecycle();
 const integrationManager = serviceHost.getService(IntegrationManager);
+function getCurrentLocale() {
+  const configStore = serviceHost.getService(ConfigStore);
+  return resolveLocale(configStore.get("general.language"), app.getLocale());
+}
+
 integrationManager.on("enable-error", (integration, error) => {
-  const dialogMessage = `The '${integration.name}' integration failed to be enabled and will be unavailable.\n\n` + `${error.stack}`;
+  const locale = getCurrentLocale();
+  const dialogMessage = `${t(locale, "dialogs.integrationErrorDetail", { name: integration.name })}\n\n${error.stack}`;
   dialog.showMessageBox({
-    title: "Integration Error",
-    message: "An integration could not be enabled",
+    title: t(locale, "dialogs.integrationErrorTitle"),
+    message: t(locale, "dialogs.integrationErrorMessage"),
     detail: dialogMessage,
     type: "warning",
-    buttons: ["Okay"]
+    buttons: [t(locale, "common.okay")],
   });
 });
-integrationManager.createIntegrations([CompanionServer, DiscordPresence, LastFM, NowPlayingNotifications, VolumeRatio, CustomCSS, EnhancedMediaService]);
+integrationManager.createIntegrations([
+  CompanionServer,
+  DiscordPresence,
+  LastFM,
+  NowPlayingNotifications,
+  VolumeRatio,
+  CustomCSS,
+  EnhancedMediaService,
+]);
 integrationManager.runHook(IntegrationManagerHook.AppBeforeReady);
 
 let tray: Tray;
@@ -124,58 +165,64 @@ app.on("ready", async () => {
   const playerStateStore = serviceHost.getService(PlayerStateStore);
 
   //#region Updater Check
-  const updaterWindow = windowManager.createWindow("Browser", {
-    name: "Updater",
-    autoRecreate: false,
-    waitForViews: true,
-    url: app.isPackaged ? "ytmd-app://updater" : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/updater/index.html",
-    electronOptions: {
-      width: 256,
-      height: 320,
-      minWidth: 256,
-      minHeight: 320,
-      resizable: false,
-      frame: false,
-      show: false,
-      icon: getIconPath("ytmd.png"),
-      titleBarStyle: "hidden",
-      webPreferences: {
-        sandbox: true,
-        contextIsolation: true,
-        preload: path.join(__dirname, `../preload/windows/updater/preload.cjs`),
-        devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools")
-      }
+  let updaterWindow: ReturnType<AppWindowManager["createWindow"]> | null = null;
+  if (!autoUpdater.isDisabled()) {
+    updaterWindow = windowManager.createWindow("Browser", {
+      name: "Updater",
+      autoRecreate: false,
+      waitForViews: true,
+      url: app.isPackaged
+        ? "ytmd-app://updater"
+        : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/updater/index.html",
+      electronOptions: {
+        width: 256,
+        height: 320,
+        minWidth: 256,
+        minHeight: 320,
+        resizable: false,
+        frame: false,
+        show: false,
+        icon: getIconPath("ytmd.png"),
+        titleBarStyle: "hidden",
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          preload: path.join(
+            __dirname,
+            `../preload/windows/updater/preload.cjs`,
+          ),
+          devTools: !app.isPackaged
+            ? true
+            : configStore.get("developer.enableDevTools"),
+        },
+      },
+    });
+    const autoUpdaterCallbacks = {
+      checking: () => updaterWindow?.webContents?.send("autoUpdater:checking"),
+      available: () =>
+        updaterWindow?.webContents?.send("autoUpdater:available"),
+      notAvailable: () =>
+        updaterWindow?.webContents?.send("autoUpdater:not-available"),
+      downloaded: () =>
+        updaterWindow?.webContents?.send("autoUpdater:downloaded"),
+      error: () => updaterWindow?.webContents?.send("autoUpdater:error"),
+    };
+    autoUpdater.once("checking", autoUpdaterCallbacks.checking);
+    autoUpdater.once("available", autoUpdaterCallbacks.available);
+    autoUpdater.once("not-available", autoUpdaterCallbacks.notAvailable);
+    autoUpdater.once("downloaded", autoUpdaterCallbacks.downloaded);
+    autoUpdater.once("error", autoUpdaterCallbacks.error);
+    if (await autoUpdater.checkForUpdates(true)) {
+      autoUpdater.quitAndInstall();
+      return;
     }
-  });
-  const autoUpdaterCallbacks = {
-    checking: () => updaterWindow.webContents?.send("autoUpdater:checking"),
-    available: () => updaterWindow.webContents?.send("autoUpdater:available"),
-    notAvailable: () => updaterWindow.webContents?.send("autoUpdater:not-available"),
-    downloaded: () => updaterWindow.webContents?.send("autoUpdater:downloaded"),
-    error: () => updaterWindow.webContents?.send("autoUpdater:error")
-  };
-  autoUpdater.once("checking", autoUpdaterCallbacks.checking);
-  autoUpdater.once("available", autoUpdaterCallbacks.available);
-  autoUpdater.once("not-available", autoUpdaterCallbacks.notAvailable);
-  autoUpdater.once("downloaded", autoUpdaterCallbacks.downloaded);
-  autoUpdater.once("error", autoUpdaterCallbacks.error);
-  if (!autoUpdater.isDisabled() && await autoUpdater.checkForUpdates(true)) {
-    autoUpdater.quitAndInstall();
-    return;
-  } else {
-    // Better visual feedback for the updater window when in development mode
-    if (!app.isPackaged) {
-      await new Promise(resolve => {
-        setTimeout(resolve, 1500);
-      });
-    }
+    // Ensure the events are unbinded as we don't need them anymore
+    autoUpdater.off("checking", autoUpdaterCallbacks.checking);
+    autoUpdater.off("available", autoUpdaterCallbacks.available);
+    autoUpdater.off("not-available", autoUpdaterCallbacks.notAvailable);
+    autoUpdater.off("downloaded", autoUpdaterCallbacks.downloaded);
+    autoUpdater.off("error", autoUpdaterCallbacks.error);
   }
-  // Ensure the events are unbinded as we don't need them anymore
-  autoUpdater.off("checking", autoUpdaterCallbacks.checking);
-  autoUpdater.off("available", autoUpdaterCallbacks.available);
-  autoUpdater.off("not-available", autoUpdaterCallbacks.notAvailable);
-  autoUpdater.off("downloaded", autoUpdaterCallbacks.downloaded);
-  autoUpdater.off("error", autoUpdaterCallbacks.error);
   //#endregion
 
   // At this stage the next lifecycle is PostInitialized
@@ -184,25 +231,29 @@ app.on("ready", async () => {
   v1ConfigMigration(serviceHost.getService(ConfigStore));
 
   //#region safeStorage setup and checks
-  if (!await safeStorage.isAsyncEncryptionAvailable()) {
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) {
     memoryStore.set("safeStorageAvailable", false);
   } else {
     memoryStore.set("safeStorageAvailable", true);
   }
 
   ipcMain.handle("safeStorage:decryptString", async (event, value: string) => {
-    if (!memoryStore.get("safeStorageAvailable")) throw new Error("safeStorage is unavailable");
+    if (!memoryStore.get("safeStorageAvailable"))
+      throw new Error("safeStorage is unavailable");
 
     if (value) {
-      const decrypt = await safeStorage.decryptStringAsync(Buffer.from(value, "hex"));
-      return decrypt.result
+      const decrypt = await safeStorage.decryptStringAsync(
+        Buffer.from(value, "hex"),
+      );
+      return decrypt.result;
     } else {
       return null;
     }
   });
 
   ipcMain.handle("safeStorage:encryptString", async (event, value: string) => {
-    if (!memoryStore.get("safeStorageAvailable")) throw new Error("safeStorage is unavailable");
+    if (!memoryStore.get("safeStorageAvailable"))
+      throw new Error("safeStorage is unavailable");
 
     const encrypt = await safeStorage.encryptStringAsync(value);
     return encrypt.toString("hex");
@@ -226,7 +277,9 @@ app.on("ready", async () => {
 
   const mainView = new AppView({
     name: "Main",
-    url: app.isPackaged ? "ytmd-app://main" : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/main/index.html",
+    url: app.isPackaged
+      ? "ytmd-app://main"
+      : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/main/index.html",
     autoRecreate: true,
     viewState: {
       autoResize: {
@@ -234,9 +287,9 @@ app.on("ready", async () => {
         height: true,
         offsetHeight: {
           anchor: "Bottom",
-          pixels: 36
-        }
-      }
+          pixels: 36,
+        },
+      },
     },
     electronOptions: {
       webPreferences: {
@@ -244,9 +297,11 @@ app.on("ready", async () => {
         sandbox: true,
         contextIsolation: true,
         preload: path.join(__dirname, `../preload/windows/main/preload.cjs`),
-        devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools")
-      }
-    }
+        devTools: !app.isPackaged
+          ? true
+          : configStore.get("developer.enableDevTools"),
+      },
+    },
   });
   mainView.ipcOn("ytmView:reload", () => {
     const ytmView = ytmViewManager.getView();
@@ -260,10 +315,12 @@ app.on("ready", async () => {
     autoRecreate: false,
     waitForViews: true,
     windowState: {
-      maximized: configStore.get("state.windowMaximized")
+      maximized: configStore.get("state.windowMaximized"),
     },
     views: [mainView],
-    url: app.isPackaged ? "ytmd-app://titlebar" : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/titlebar/index.html",
+    url: app.isPackaged
+      ? "ytmd-app://titlebar"
+      : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/titlebar/index.html",
     electronOptions: {
       width: windowBounds?.width ?? 1280 / scaleFactor,
       height: windowBounds?.height ?? 720 / scaleFactor,
@@ -278,46 +335,51 @@ app.on("ready", async () => {
       titleBarOverlay: {
         color: "#000000",
         symbolColor: "#BBBBBB",
-        height: 36
+        height: 36,
       },
       webPreferences: {
         sandbox: true,
         contextIsolation: true,
-        preload: path.join(__dirname, `../preload/windows/titlebar/preload.cjs`),
-        devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools"),
-        additionalArguments: ["is-main-window"]
-      }
-    }
+        preload: path.join(
+          __dirname,
+          `../preload/windows/titlebar/preload.cjs`,
+        ),
+        devTools: !app.isPackaged
+          ? true
+          : configStore.get("developer.enableDevTools"),
+        additionalArguments: ["is-main-window"],
+      },
+    },
   });
 
   mainWindow.on("electronwindow-resize", () => {
     stateManager.updateState({
-      windowBounds: mainWindow._getElectronWindow().getBounds()
+      windowBounds: mainWindow._getElectronWindow().getBounds(),
     });
   });
   mainWindow.on("electronwindow-move", () => {
     stateManager.updateState({
-      windowBounds: mainWindow._getElectronWindow().getBounds()
+      windowBounds: mainWindow._getElectronWindow().getBounds(),
     });
   });
   mainWindow.on("electronwindow-maximize", () => {
     stateManager.updateState({
-      windowMaximized: true
+      windowMaximized: true,
     });
   });
   mainWindow.on("electronwindow-unmaximize", () => {
     stateManager.updateState({
-      windowMaximized: false
+      windowMaximized: false,
     });
   });
   // This event is not called if the app is quitting
   // Do not put critical clean up code here
-  mainWindow.on("electronwindow-close", event => {
+  mainWindow.on("electronwindow-close", (event) => {
     stateManager.updateState({
-      windowBounds: mainWindow._getElectronWindow().getBounds()
+      windowBounds: mainWindow._getElectronWindow().getBounds(),
     });
     stateManager.updateState({
-      windowMaximized: mainWindow._getElectronWindow().isMaximized()
+      windowMaximized: mainWindow._getElectronWindow().isMaximized(),
     });
 
     if (configStore.get("general.hideToTrayOnClose")) {
@@ -337,7 +399,9 @@ app.on("ready", async () => {
       name: "Settings",
       autoRecreate: false,
       waitForViews: true,
-      url: app.isPackaged ? "ytmd-app://settings" : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/settings/index.html",
+      url: app.isPackaged
+        ? "ytmd-app://settings"
+        : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/settings/index.html",
       electronOptions: {
         width: 800,
         height: 600,
@@ -355,23 +419,31 @@ app.on("ready", async () => {
         titleBarOverlay: {
           color: "#000000",
           symbolColor: "#BBBBBB",
-          height: 36
+          height: 36,
         },
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
-          preload: path.join(__dirname, `../preload/windows/settings/preload.cjs`),
-          devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools")
-        }
-      }
+          preload: path.join(
+            __dirname,
+            `../preload/windows/settings/preload.cjs`,
+          ),
+          devTools: !app.isPackaged
+            ? true
+            : configStore.get("developer.enableDevTools"),
+        },
+      },
     });
-    settingsWindow.setWindowOpenHandler(details => {
-      if (details.url === "https://github.com/ytmdesktop/ytmdesktop" || details.url === "https://ytmdesktop.github.io/") {
+    settingsWindow.setWindowOpenHandler((details) => {
+      if (
+        details.url === "https://github.com/ytmdesktop/ytmdesktop" ||
+        details.url === "https://ytmdesktop.github.io/"
+      ) {
         shell.openExternal(details.url);
       }
 
       return {
-        action: "deny"
+        action: "deny",
       };
     });
   });
@@ -390,14 +462,20 @@ app.on("ready", async () => {
       name: "Miniplayer",
       autoRecreate: false,
       waitForViews: true,
-      url: app.isPackaged ? "ytmd-app://miniplayer" : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/miniplayer/index.html",
+      url: app.isPackaged
+        ? "ytmd-app://miniplayer"
+        : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/miniplayer/index.html",
       electronOptions: {
         width: windowBounds?.width ?? 600 / scaleFactor,
         height: windowBounds?.height ?? 400 / scaleFactor,
         minWidth: 240,
         minHeight: 240,
-        x: windowBounds?.x ?? Math.round(mainWindowBounds.x + (mainWindowBounds.width / 2 - 400)),
-        y: windowBounds?.y ?? Math.round(mainWindowBounds.y + (mainWindowBounds.height / 2 - 300)),
+        x:
+          windowBounds?.x ??
+          Math.round(mainWindowBounds.x + (mainWindowBounds.width / 2 - 400)),
+        y:
+          windowBounds?.y ??
+          Math.round(mainWindowBounds.y + (mainWindowBounds.height / 2 - 300)),
         minimizable: false,
         maximizable: false,
         frame: false,
@@ -407,10 +485,15 @@ app.on("ready", async () => {
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
-          preload: path.join(__dirname, `../preload/windows/miniplayer/preload.cjs`),
-          devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools")
-        }
-      }
+          preload: path.join(
+            __dirname,
+            `../preload/windows/miniplayer/preload.cjs`,
+          ),
+          devTools: !app.isPackaged
+            ? true
+            : configStore.get("developer.enableDevTools"),
+        },
+      },
     });
     // On mac and windows `pop-up-menu` will keep the miniplayer above the dock or taskbar
     miniplayerWindow._getElectronWindow().setAlwaysOnTop(true, "pop-up-menu");
@@ -424,26 +507,37 @@ app.on("ready", async () => {
     });
     miniplayerWindow.on("electronwindow-resize", () => {
       stateManager.updateState({
-        miniplayerWindowBounds: miniplayerWindow._getElectronWindow().getBounds()
+        miniplayerWindowBounds: miniplayerWindow
+          ._getElectronWindow()
+          .getBounds(),
       });
     });
     miniplayerWindow.on("electronwindow-move", () => {
       stateManager.updateState({
-        miniplayerWindowBounds: miniplayerWindow._getElectronWindow().getBounds()
+        miniplayerWindowBounds: miniplayerWindow
+          ._getElectronWindow()
+          .getBounds(),
       });
     });
 
     miniplayerWindow.once("electronwindow-close", () => {
       stateManager.updateState({
-        miniplayerWindowBounds: miniplayerWindow._getElectronWindow().getBounds()
+        miniplayerWindowBounds: miniplayerWindow
+          ._getElectronWindow()
+          .getBounds(),
       });
       mainWindow.showAndFocus();
     });
 
-    miniplayerWindow.ipcOn("remoteControl:execute", (event, command: string, ...args: unknown[]) => {
-      const remoteControlApi = serviceHost.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
-      remoteControlApi.postMessage("execute", command, ...args);
-    });
+    miniplayerWindow.ipcOn(
+      "remoteControl:execute",
+      (event, command: string, ...args: unknown[]) => {
+        const remoteControlApi = serviceHost
+          .getService(ProtectedAPIManager)
+          .createOrGetAPI("RemoteControl");
+        remoteControlApi.postMessage("execute", command, ...args);
+      },
+    );
 
     miniplayerWindow.ipcHandle("playerStateStore:getState", () => {
       const playerStateStore = serviceHost.getService(PlayerStateStore);
@@ -460,7 +554,7 @@ app.on("ready", async () => {
   //#endregion
 
   // Late updater window closure to prevent Electron from emitting window-all-closed before creating the main window
-  updaterWindow.destroyWindow();
+  updaterWindow?.destroyWindow();
 
   //#region Tray creation
   function trayIconFileName(style: TrayIconStyle) {
@@ -480,7 +574,9 @@ app.on("ready", async () => {
 
   function getTrayIconPath() {
     const style = configStore.get("appearance").trayIconStyle;
-    const iconsDir = app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), "src/assets/icons");
+    const iconsDir = app.isPackaged
+      ? process.resourcesPath
+      : path.join(app.getAppPath(), "src/assets/icons");
     return path.join(iconsDir, trayIconFileName(style));
   }
 
@@ -488,75 +584,100 @@ app.on("ready", async () => {
     tray.setImage(getTrayIconPath());
   }
 
-  tray = new Tray(getTrayIconPath());
-  trayContextMenu = Menu.buildFromTemplate([
-    {
-      label: "YTMDesktop",
-      type: "normal",
-      enabled: false
-    },
-    {
-      type: "separator"
-    },
-    {
-      label: "Show/Hide Window",
-      type: "normal",
-      click: () => {
-        if (windowManager.hasWindow("Miniplayer")) {
-          windowManager.getWindow("Miniplayer").closeWindow();
-          // Closing the miniplayer automatically shows and focuses the mainWindow so we don't need to continue
-          return;
-        }
+  function buildTrayContextMenu() {
+    const locale = getCurrentLocale();
+    return Menu.buildFromTemplate([
+      {
+        label: "YTMDesktop",
+        type: "normal",
+        enabled: false,
+      },
+      {
+        type: "separator",
+      },
+      {
+        label: t(locale, "tray.showHide"),
+        type: "normal",
+        click: () => {
+          if (windowManager.hasWindow("Miniplayer")) {
+            windowManager.getWindow("Miniplayer").closeWindow();
+            // Closing the miniplayer automatically shows and focuses the mainWindow so we don't need to continue
+            return;
+          }
 
-        if (mainWindow.isVisible()) {
-          mainWindow.hide();
-        } else {
-          mainWindow.showAndFocus();
-        }
-      }
-    },
-    {
-      label: "Play/Pause",
-      type: "normal",
-      click: async () => {
-        const remoteControlApi = serviceHost.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
-        remoteControlApi.postMessage("execute", "playPause");
-      }
-    },
-    {
-      label: "Previous",
-      type: "normal",
-      click: async () => {
-        const remoteControlApi = serviceHost.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
-        remoteControlApi.postMessage("execute", "previous");
-      }
-    },
-    {
-      label: "Next",
-      type: "normal",
-      click: async () => {
-        const remoteControlApi = serviceHost.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
-        remoteControlApi.postMessage("execute", "next");
-      }
-    },
-    {
-      type: "separator"
-    },
-    {
-      label: "Quit",
-      type: "normal",
-      click: () => {
-        app.quit();
-      }
-    }
-  ]);
+          if (mainWindow.isVisible()) {
+            mainWindow.hide();
+          } else {
+            mainWindow.showAndFocus();
+          }
+        },
+      },
+      {
+        label: t(locale, "tray.playPause"),
+        type: "normal",
+        click: async () => {
+          const remoteControlApi = serviceHost
+            .getService(ProtectedAPIManager)
+            .createOrGetAPI("RemoteControl");
+          remoteControlApi.postMessage("execute", "playPause");
+        },
+      },
+      {
+        label: t(locale, "tray.previous"),
+        type: "normal",
+        click: async () => {
+          const remoteControlApi = serviceHost
+            .getService(ProtectedAPIManager)
+            .createOrGetAPI("RemoteControl");
+          remoteControlApi.postMessage("execute", "previous");
+        },
+      },
+      {
+        label: t(locale, "tray.next"),
+        type: "normal",
+        click: async () => {
+          const remoteControlApi = serviceHost
+            .getService(ProtectedAPIManager)
+            .createOrGetAPI("RemoteControl");
+          remoteControlApi.postMessage("execute", "next");
+        },
+      },
+      {
+        type: "separator",
+      },
+      {
+        label: t(locale, "tray.quit"),
+        type: "normal",
+        click: () => {
+          app.quit();
+        },
+      },
+    ]);
+  }
+
+  function updateTrayContextMenu() {
+    trayContextMenu = buildTrayContextMenu();
+    tray.setContextMenu(trayContextMenu);
+  }
+
+  tray = new Tray(getTrayIconPath());
   tray.setToolTip("YTMDesktop");
-  tray.setContextMenu(trayContextMenu);
+  updateTrayContextMenu();
   tray.on("click", () => {
     mainWindow.showAndFocus();
   });
 
   nativeTheme.on("updated", setTrayIcon);
+  configStore.onDidChange("appearance", (newAppearance, oldAppearance) => {
+    if (newAppearance?.trayIconStyle !== oldAppearance?.trayIconStyle) {
+      setTrayIcon();
+    }
+  });
+  configStore.onDidChange("general", (newGeneral, oldGeneral) => {
+    if (newGeneral?.language !== oldGeneral?.language) {
+      updateTrayContextMenu();
+    }
+  });
 
   log.info("Created tray icon");
   //#endregion
@@ -570,24 +691,34 @@ app.on("ready", async () => {
     if (ytmViewManager.status === YTMViewStatus.Ready) {
       await mainView.hide(true);
       if (ytmViewManager.hasError()) {
+        const locale = getCurrentLocale();
         const hookError = ytmViewManager.getError();
         const setupFlags = ytmViewManager.getSetupFlags();
-        const setupFlagNames = YTMViewSetupCompletionFlagsNames.filter(key => key != "LocationNotApplicable");
-        const setFlags = setupFlagNames.filter(key => (setupFlags & YTMViewSetupCompletionFlags[key]) !== 0);
-        const unsetFlags = setupFlagNames.filter(key => (setupFlags & YTMViewSetupCompletionFlags[key]) === 0);
+        const setupFlagNames = YTMViewSetupCompletionFlagsNames.filter(
+          (key) => key != "LocationNotApplicable",
+        );
+        const setFlags = setupFlagNames.filter(
+          (key) => (setupFlags & YTMViewSetupCompletionFlags[key]) !== 0,
+        );
+        const unsetFlags = setupFlagNames.filter(
+          (key) => (setupFlags & YTMViewSetupCompletionFlags[key]) === 0,
+        );
 
         const dialogMessage =
-          `Features from YTMDesktop may not be present or function correctly\n\nThis usually means there's a bug and a bug report should be filed on the GitHub\n\nHook log:\n${setFlags.map(flag => `    ${flag}... OK\n`).join("")}${unsetFlags.map(flag => `    ${flag}... FAIL\n`).join("")}\n` +
+          `${t(locale, "dialogs.hookErrorIntro")}\n\nHook log:\n${setFlags.map((flag) => `    ${flag}... OK\n`).join("")}${unsetFlags.map((flag) => `    ${flag}... FAIL\n`).join("")}\n` +
           `${hookError?.stack}`;
         dialog
           .showMessageBox({
-            title: "Hook Error",
-            message: "YTMDesktop could not hook YouTube Music",
+            title: t(locale, "dialogs.hookErrorTitle"),
+            message: t(locale, "dialogs.hookErrorMessage"),
             detail: dialogMessage,
             type: "warning",
-            buttons: ["Copy to Clipboard and I understand", "I understand"]
+            buttons: [
+              t(locale, "common.copyAndUnderstand"),
+              t(locale, "common.understand"),
+            ],
           })
-          .then(result => {
+          .then((result) => {
             if (result.response === 0) {
               clipboard.writeText(`${dialogMessage}`);
             }
@@ -630,7 +761,9 @@ app.on("ready", async () => {
       name: "Changelog",
       autoRecreate: false,
       waitForViews: true,
-      url: app.isPackaged ? "ytmd-app://changelog" : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/changelog/index.html",
+      url: app.isPackaged
+        ? "ytmd-app://changelog"
+        : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/changelog/index.html",
       electronOptions: {
         width: 800,
         height: 600,
@@ -647,50 +780,57 @@ app.on("ready", async () => {
         titleBarOverlay: {
           color: "#000000",
           symbolColor: "#BBBBBB",
-          height: 36
+          height: 36,
         },
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
-          preload: path.join(__dirname, `../preload/windows/changelog/preload.cjs`),
-          devTools: !app.isPackaged ? true : configStore.get("developer.enableDevTools")
-        }
-      }
+          preload: path.join(
+            __dirname,
+            `../preload/windows/changelog/preload.cjs`,
+          ),
+          devTools: !app.isPackaged
+            ? true
+            : configStore.get("developer.enableDevTools"),
+        },
+      },
     });
     changelogWindow.ipcHandle("changelog:getReleaseMetadata", async () => {
       try {
         const feedUrl = autoUpdater.getFeedUrlNoPlatform();
         // Not all platforms are supported so we just use win32 to grab the notes
-        const res = await fetch(`${feedUrl}/win32/${configStore.get("metadata.appVersion")}`);
+        const res = await fetch(
+          `${feedUrl}/win32/${configStore.get("metadata.appVersion")}`,
+        );
         if (res.ok && res.status != 204) {
           const json = await res.json();
-          return json
+          return json;
         }
 
         return {
           name: app.getVersion(),
-          notes: "# Failed to retrieve changelog"
-        }
-      } catch(err) {
+          notes: t(getCurrentLocale(), "dialogs.changelogFailed"),
+        };
+      } catch (err) {
         log.warn("Failed to retrieve changelog", err);
         return {
           name: app.getVersion(),
-          notes: "# Failed to retrieve changelog"
-        }
+          notes: t(getCurrentLocale(), "dialogs.changelogFailed"),
+        };
       }
     });
-    changelogWindow.setWindowOpenHandler(details => {
+    changelogWindow.setWindowOpenHandler((details) => {
       shell.openExternal(details.url);
 
       return {
-        action: "deny"
+        action: "deny",
       };
     });
-    changelogWindow.webContents?.on("will-navigate", event => {
+    changelogWindow.webContents?.on("will-navigate", (event) => {
       event.preventDefault();
       shell.openExternal(event.url);
     });
-    changelogWindow.webContents?.on("will-redirect", event => {
+    changelogWindow.webContents?.on("will-redirect", (event) => {
       event.preventDefault();
       shell.openExternal(event.url);
     });
@@ -701,7 +841,8 @@ app.on("ready", async () => {
 });
 
 app.on("open-url", (_, url) => {
-  if (serviceHost.initialized) serviceHost.getService(ProtocolManager).handleYTMDProtocol(url);
+  if (serviceHost.initialized)
+    serviceHost.getService(ProtocolManager).handleYTMDProtocol(url);
 });
 
 // @ts-expect-error powerMonitor doesn't have the correct type here

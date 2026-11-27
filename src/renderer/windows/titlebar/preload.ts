@@ -4,33 +4,45 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { MemoryStoreSchema } from "~shared/store/schema";
 import MemoryStore from "../../store-ipc/memory-store";
+import { createI18nBridge } from "../../store-ipc/i18n";
 import { WindowsEventArguments } from "~shared/types";
 
 const memoryStore = new MemoryStore<MemoryStoreSchema>();
 
 contextBridge.exposeInMainWorld("ytmd", {
+  i18n: createI18nBridge(),
   minimizeWindow: () => ipcRenderer.send("windowControls:minimize"),
   maximizeWindow: () => ipcRenderer.send("windowControls:maximize"),
   restoreWindow: () => ipcRenderer.send("windowControls:restore"),
   closeWindow: () => ipcRenderer.send("windowControls:close"),
   handleWindowEvents: (callback: (args: WindowsEventArguments) => void) =>
-    ipcRenderer.on("windowControls:stateChanged", (event: Electron.IpcRendererEvent, args: WindowsEventArguments) => {
-      callback(args);
-    }),
+    ipcRenderer.on(
+      "windowControls:stateChanged",
+      (event: Electron.IpcRendererEvent, args: WindowsEventArguments) => {
+        callback(args);
+      },
+    ),
   requestWindowState: () => ipcRenderer.send("windowControls:requestState"),
 
-  isMainWindow: () => process.argv.includes("is-main-window"),
+  isMainWindow: process.argv.includes("is-main-window"),
 
   openSettingsWindow: () => ipcRenderer.send("window:openSettings"),
   openMiniplayerWindow: () => ipcRenderer.send("window:openMiniplayer"),
-  switchFocus: (context: string) => ipcRenderer.send("ytmView:switchFocus", context),
+  switchFocus: (context: string) =>
+    ipcRenderer.send("ytmView:switchFocus", context),
   ytmViewNavigateDefault: () => ipcRenderer.send("ytmView:navigateDefault"),
   ytmViewRecreate: () => ipcRenderer.send("ytmView:recreate"),
-  restartApplicationForUpdate: () => ipcRenderer.send("app:restartApplicationForUpdate"),
+  restartApplicationForUpdate: () =>
+    ipcRenderer.send("app:restartApplicationForUpdate"),
 
   memoryStore: {
     set: (key: string, value: unknown) => memoryStore.set(key, value),
     get: async (key: keyof MemoryStoreSchema) => await memoryStore.get(key),
-    onStateChanged: (callback: (newState: MemoryStoreSchema, oldState: MemoryStoreSchema) => void) => memoryStore.onStateChanged(callback)
-  }
+    onStateChanged: (
+      callback: (
+        newState: MemoryStoreSchema,
+        oldState: MemoryStoreSchema,
+      ) => void,
+    ) => memoryStore.onStateChanged(callback),
+  },
 });

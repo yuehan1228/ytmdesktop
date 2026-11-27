@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, useTemplateRef } from "vue";
-import { PlayerState, RepeatMode, Thumbnail, VideoState } from "~shared/playerstatestore/types";
+import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
+import {
+  PlayerState,
+  RepeatMode,
+  Thumbnail,
+  VideoState,
+} from "~shared/playerstatestore/types";
 import RangeInput from "../../components/RangeInput.vue";
+import { useI18n } from "../../composables/useI18n";
+
+const { t } = useI18n();
 
 const state = ref<PlayerState | null>(null);
 state.value = await window.ytmd.playerStore.getState();
@@ -16,20 +24,27 @@ const seekbarContainer = useTemplateRef("seekbarContainer");
 const infoContainer = useTemplateRef("infoContainer");
 const infoTitle = useTemplateRef("infoTitle");
 
-function getHighestResThumbnail(thumbnails: Thumbnail[]): string {
+function getHighestResThumbnail(thumbnails: Thumbnail[] | undefined): string {
+  if (!thumbnails || thumbnails.length === 0) return "";
   return thumbnails.reduce(
-    (accumulator, current) => (current.height * current.width <= accumulator.height * accumulator.width ? accumulator : current),
-    thumbnails[0]
+    (accumulator, current) =>
+      current.height * current.width <= accumulator.height * accumulator.width
+        ? accumulator
+        : current,
+    thumbnails[0],
   ).url;
 }
 
 let seekbarDragging = false;
 
-async function stateChanged(newState) {
+async function stateChanged(newState: PlayerState | null) {
+  if (!newState) return;
   state.value = newState;
 
   if (newState.videoDetails && newState.videoDetails.id != videoId.value) {
-    const thumbnailUrl = getHighestResThumbnail(newState.videoDetails?.thumbnails);
+    const thumbnailUrl = getHighestResThumbnail(
+      newState.videoDetails?.thumbnails,
+    );
     if (thumbnailUrl) {
       document.body.style.backgroundImage = `url("${thumbnailUrl}")`;
     } else {
@@ -48,11 +63,10 @@ async function stateChanged(newState) {
   }
 
   volume.value = newState.volume;
-  state.value = newState;
 }
 
 function reconcileMarquee() {
-  if (infoTitle.value) {
+  if (infoTitle.value && infoContainer.value) {
     if (infoTitle.value.scrollWidth > infoContainer.value.clientWidth) {
       infoTitle.value.classList.add("marquee");
     } else {
@@ -60,15 +74,6 @@ function reconcileMarquee() {
     }
   }
 }
-
-onMounted(() => {
-  window.ytmd.playerStore.handleStateChanged(newState => {
-    stateChanged(newState);
-  });
-
-  window.ytmd.requestWindowState();
-  stateChanged(state.value);
-});
 
 const seekHandleVisible = ref(false);
 
@@ -80,20 +85,21 @@ function hideSeekHandle() {
   seekHandleVisible.value = false;
 }
 
-function startDrag(event) {
+function startDrag(event: MouseEvent) {
   seekbarDragging = true;
   seek(event);
 
   document.body.style.userSelect = "none";
 }
 
-function getOffsetX(event, rect) {
+function getOffsetX(event: MouseEvent, rect: DOMRect) {
   let offsetX = event.clientX - rect.left;
   offsetX = Math.max(0, Math.min(offsetX, rect.width));
   return offsetX;
 }
 
-function seek(event) {
+function seek(event: MouseEvent) {
+  if (!seekbarContainer.value || videoLength.value <= 0) return;
   const seekbarRect = seekbarContainer.value.getBoundingClientRect();
   const offsetX = getOffsetX(event, seekbarRect);
   const seekToValue = (offsetX * videoLength.value) / seekbarRect.width;
@@ -101,19 +107,38 @@ function seek(event) {
   window.ytmd.executeCommandInYTMView("seekTo", seekToValue);
 }
 
-document.addEventListener("mousemove", event => {
+function handleDocumentMouseMove(event: MouseEvent) {
   if (!seekbarDragging) return;
   if (event.clientX > -1) {
     seek(event);
   }
-});
+}
 
-document.addEventListener("mouseup", () => {
+function handleDocumentMouseUp() {
   if (seekbarDragging) {
     seekbarDragging = false;
 
     document.body.style.userSelect = "";
   }
+}
+
+onMounted(() => {
+  window.ytmd.playerStore.handleStateChanged((newState) => {
+    stateChanged(newState);
+  });
+
+  window.ytmd.requestWindowState();
+  stateChanged(state.value);
+
+  document.addEventListener("mousemove", handleDocumentMouseMove);
+  document.addEventListener("mouseup", handleDocumentMouseUp);
+  window.addEventListener("resize", reconcileMarquee);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("mousemove", handleDocumentMouseMove);
+  document.removeEventListener("mouseup", handleDocumentMouseUp);
+  window.removeEventListener("resize", reconcileMarquee);
 });
 
 function previousVideo() {
@@ -138,26 +163,18 @@ function toggleMute() {
     window.ytmd.executeCommandInYTMView("unmute");
   }
 }
-
-window.addEventListener("resize", reconcileMarquee);
 </script>
 
 <template>
-  <div
-    v-if="state?.videoDetails != null"
-    class="container"
-  >
+  <div v-if="state?.videoDetails != null" class="container">
     <div class="pusher"></div>
     <div class="video-data">
       <div class="backdrop" />
-      <div
-        ref="infoContainer"
-        class="video-info"
-      >
-        <span
-          ref="infoTitle"
-          class="title"
-        >{{ state?.videoDetails?.title }} • {{ state?.videoDetails?.author }}</span>
+      <div ref="infoContainer" class="video-info">
+        <span ref="infoTitle" class="title"
+          >{{ state?.videoDetails?.title }} •
+          {{ state?.videoDetails?.author }}</span
+        >
       </div>
       <div
         ref="seekbarContainer"
@@ -169,50 +186,49 @@ window.addEventListener("resize", reconcileMarquee);
         <div class="seekbar">
           <div
             class="progress"
-            :style="{ width: `${(videoProgress / videoLength) * 100}%` }"
+            :style="{
+              width: `${videoLength > 0 ? (videoProgress / videoLength) * 100 : 0}%`,
+            }"
           />
           <div
             v-if="seekHandleVisible"
             id="handle"
             class="handle"
-            :style="{ left: `${(videoProgress / videoLength) * 100}%` }"
+            :style="{
+              left: `${videoLength > 0 ? (videoProgress / videoLength) * 100 : 0}%`,
+            }"
           />
         </div>
       </div>
       <div class="video-controls">
         <div class="padding" />
         <div class="controls">
-          <button
-            class="previous"
-            @click="previousVideo"
-          >
+          <button class="previous" @click="previousVideo">
             <span class="icon material-symbols-outlined">skip_previous</span>
           </button>
-          <button
-            class="play-pause"
-            @click="playPauseVideo"
-          >
+          <button class="play-pause" @click="playPauseVideo">
             <span
               v-if="state?.trackState == VideoState.Paused"
               class="icon material-symbols-outlined"
-            >play_arrow</span>
+              >play_arrow</span
+            >
             <span
               v-if="state?.trackState == VideoState.Playing"
               class="icon material-symbols-outlined"
-            >pause</span>
+              >pause</span
+            >
             <span
               v-if="state?.trackState == VideoState.Buffering"
               class="icon material-symbols-outlined"
-            >data_saver_off</span>
+              >data_saver_off</span
+            >
             <span
               v-if="state?.trackState == VideoState.Unknown"
               class="icon material-symbols-outlined"
-            >play_arrow</span>
+              >play_arrow</span
+            >
           </button>
-          <button
-            class="next"
-            @click="nextVideo"
-          >
+          <button class="next" @click="nextVideo">
             <span class="icon material-symbols-outlined">skip_next</span>
           </button>
         </div>
@@ -225,50 +241,48 @@ window.addEventListener("resize", reconcileMarquee);
               :max="100"
               @update:model-value="volumeChanged"
             />
-            <button
-              class="next"
-              @click="toggleMute"
-            >
+            <button class="next" @click="toggleMute">
               <span
                 v-if="volume <= 50 && !state?.muted"
                 class="icon material-symbols-outlined"
-              >volume_down</span>
+                >volume_down</span
+              >
               <span
                 v-if="volume > 50 && !state?.muted"
                 class="icon material-symbols-outlined"
-              >volume_up</span>
-              <span
-                v-if="state?.muted"
-                class="icon material-symbols-outlined"
-              >volume_off</span>
+                >volume_up</span
+              >
+              <span v-if="state?.muted" class="icon material-symbols-outlined"
+                >volume_off</span
+              >
             </button>
           </div>
-          <button
-            class="repeat"
-            @click="cycleRepeat"
-          >
+          <button class="repeat" @click="cycleRepeat">
             <span
-              v-if="state?.queue.repeatMode === RepeatMode.None || state?.queue.repeatMode === RepeatMode.Unknown"
+              v-if="
+                state?.queue?.repeatMode === RepeatMode.None ||
+                state?.queue?.repeatMode === RepeatMode.Unknown
+              "
               class="icon material-symbols-outlined"
-            >repeat</span>
+              >repeat</span
+            >
             <span
-              v-if="state?.queue.repeatMode === RepeatMode.All"
+              v-if="state?.queue?.repeatMode === RepeatMode.All"
               class="icon material-symbols-outlined"
-            >repeat_on</span>
+              >repeat_on</span
+            >
             <span
-              v-if="state?.queue.repeatMode === RepeatMode.One"
+              v-if="state?.queue?.repeatMode === RepeatMode.One"
               class="icon material-symbols-outlined"
-            >repeat_one_on</span>
+              >repeat_one_on</span
+            >
           </button>
         </div>
       </div>
     </div>
   </div>
-  <div
-    v-else
-    class="container unavailable"
-  >
-    <p>Video is still loading or no video loaded</p>
+  <div v-else class="container unavailable">
+    <p>{{ t("miniplayer.unavailable") }}</p>
   </div>
 </template>
 
@@ -334,19 +348,6 @@ window.addEventListener("resize", reconcileMarquee);
   cursor: pointer;
   height: 100%;
   -webkit-app-region: no-drag;
-}
-
-.volume {
-  -webkit-app-region: no-drag;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.volume .slider {
-  width: 56px;
-  margin-right: 6px;
-  margin-bottom: 3px;
 }
 
 .volume {

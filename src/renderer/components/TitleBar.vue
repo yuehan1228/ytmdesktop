@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { onBeforeMount, ref } from "vue";
+import { useI18n } from "../composables/useI18n";
+
+const { t } = useI18n();
 
 const props = defineProps({
   title: {
     type: String,
-    default: null
+    default: null,
   },
   icon: {
     type: String,
-    default: null
+    default: null,
   },
   iconFile: {
     type: String,
-    default: null
+    default: null,
   },
   hasHomeButton: Boolean,
   hasSettingsButton: Boolean,
@@ -21,8 +24,8 @@ const props = defineProps({
   centerTitleText: Boolean,
   isMainWindow: {
     type: Boolean,
-    default: false
-  }
+    default: false,
+  },
 });
 
 const minimizeWindow = window.ytmd.minimizeWindow;
@@ -37,14 +40,17 @@ const wcoVisible = ref(window.navigator.windowControlsOverlay.visible);
 const windowMaximized = ref(false);
 const windowFullscreen = ref(false);
 
-window.ytmd.handleWindowEvents(state => {
+window.ytmd.handleWindowEvents((state) => {
   windowMaximized.value = state.maximized;
   windowFullscreen.value = state.fullscreen;
 });
 
-window.navigator.windowControlsOverlay.addEventListener("geometrychange", event => {
-  wcoVisible.value = event.visible;
-});
+window.navigator.windowControlsOverlay.addEventListener(
+  "geometrychange",
+  (event) => {
+    wcoVisible.value = event.visible;
+  },
+);
 
 function restartApplicationForUpdate() {
   window.ytmd.restartApplicationForUpdate();
@@ -55,13 +61,15 @@ const appUpdateDownloaded = ref<boolean>(false);
 
 if (props.isMainWindow) {
   const memoryStore = window.ytmd.memoryStore;
-  
+
   onBeforeMount(async () => {
-    ytmViewUnresponsive.value = (await memoryStore.get("ytmViewUnresponsive")) ?? false;
-    appUpdateDownloaded.value = (await memoryStore.get("autoUpdaterDownloaded")) ?? false;
+    ytmViewUnresponsive.value =
+      (await memoryStore.get("ytmViewUnresponsive")) ?? false;
+    appUpdateDownloaded.value =
+      (await memoryStore.get("autoUpdaterDownloaded")) ?? false;
   });
 
-  memoryStore.onStateChanged(newState => {
+  memoryStore.onStateChanged((newState) => {
     ytmViewUnresponsive.value = newState.ytmViewUnresponsive ?? false;
     appUpdateDownloaded.value = newState.autoUpdaterDownloaded ?? false;
   });
@@ -69,47 +77,32 @@ if (props.isMainWindow) {
 </script>
 
 <template>
-  <div
-    v-if="!windowFullscreen"
-    class="titlebar"
-  >
+  <div v-if="!windowFullscreen" class="titlebar">
     <div class="left">
       <div class="title">
-        <span
-          v-if="icon"
-          class="icon material-symbols-outlined"
-        >{{ icon }}</span>
-        <img
-          v-if="iconFile"
-          class="icon"
-          :src="iconFile"
-        >
-        <p
-          v-if="title && !centerTitleText"
-          class="title-text"
-        >
-          {{ title }}{{ ytmViewUnresponsive ? " (Unresponsive)" : "" }}
+        <span v-if="icon" class="icon material-symbols-outlined">{{
+          icon
+        }}</span>
+        <img v-if="iconFile" class="icon" :src="iconFile" />
+        <p v-if="title && !centerTitleText" class="title-text">
+          {{ title
+          }}{{ ytmViewUnresponsive ? t("titlebar.unresponsiveSuffix") : "" }}
         </p>
       </div>
     </div>
-    <div
-      v-if="title && centerTitleText"
-      class="center"
-    >
+    <div v-if="title && centerTitleText" class="center">
       <p class="title-text">
-        {{ title }}{{ ytmViewUnresponsive ? " (Unresponsive)" : "" }}
+        {{ title
+        }}{{ ytmViewUnresponsive ? t("titlebar.unresponsiveSuffix") : "" }}
       </p>
     </div>
     <div class="right">
-      <div
-        v-if="isMainWindow"
-        class="update-buttons"
-      >
+      <div v-if="isMainWindow" class="update-buttons">
         <button
           v-if="appUpdateDownloaded"
           class="app-button update-button"
           tabindex="1"
-          title="Update ready! Click to restart"
+          :title="t('titlebar.updateReadyTooltip')"
           @click="restartApplicationForUpdate"
         >
           <span class="material-symbols-outlined">upgrade</span>
@@ -121,6 +114,7 @@ if (props.isMainWindow) {
           v-if="hasHomeButton"
           class="app-button"
           tabindex="2"
+          :title="t('titlebar.homeTooltip')"
           @click="navigateToDefault"
         >
           <span class="material-symbols-outlined">home</span>
@@ -129,15 +123,13 @@ if (props.isMainWindow) {
           v-if="hasSettingsButton"
           class="app-button"
           tabindex="3"
+          :title="t('titlebar.settingsTooltip')"
           @click="openSettingsWindow"
         >
           <span class="material-symbols-outlined">settings</span>
         </button>
       </div>
-      <div
-        v-if="!wcoVisible"
-        class="windows-action-buttons"
-      >
+      <div v-if="!wcoVisible" class="windows-action-buttons">
         <button
           v-if="hasMinimizeButton"
           class="action-button window-minimize"
@@ -155,7 +147,7 @@ if (props.isMainWindow) {
           <span class="material-symbols-outlined">square</span>
         </button>
         <button
-          v-if="hasMinimizeButton && windowMaximized"
+          v-if="hasMaximizeButton && windowMaximized"
           class="action-button window-restore"
           tabindex="6"
           @click="restoreWindow"
@@ -232,7 +224,9 @@ if (props.isMainWindow) {
 }
 
 .title-text {
-  font-family: "Open Sans", sans-serif;
+  font-family:
+    "Open Sans", "Noto Sans CJK SC", "WenQuanYi Micro Hei", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;

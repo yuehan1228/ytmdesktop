@@ -2,8 +2,10 @@
 // https://www.electronjs.org/docs/latest/tutorial/process-model#preload-scripts
 
 import { contextBridge, ipcRenderer } from "electron";
+import { createI18nBridge } from "../../store-ipc/i18n";
 
 contextBridge.exposeInMainWorld("ytmd", {
+  i18n: createI18nBridge(),
   autoUpdater: {
     onChecking: (callback: () => void) => {
       ipcRenderer.on("autoUpdater:checking", () => {
@@ -29,6 +31,6 @@ contextBridge.exposeInMainWorld("ytmd", {
       ipcRenderer.on("autoUpdater:error", () => {
         callback();
       });
-    }
-  }
+    },
+  },
 });

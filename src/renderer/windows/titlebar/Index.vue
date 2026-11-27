@@ -2,6 +2,9 @@
 import { onMounted, ref } from "vue";
 import TitleBar from "../../components/TitleBar.vue";
 import logo from "~assets/icons/ytmd_white.png";
+import { useI18n } from "../../composables/useI18n";
+
+const { t } = useI18n();
 
 const keyboardFocus = ref<HTMLElement>(null);
 const keyboardFocusZero = ref<HTMLElement>(null);
@@ -30,10 +33,7 @@ function openMiniplayer() {
 </script>
 
 <template>
-  <div
-    ref="keyboardFocusZero"
-    tabindex="0"
-  />
+  <div ref="keyboardFocusZero" tabindex="0" />
   <TitleBar
     :is-main-window="isMainWindow"
     :has-home-button="isMainWindow"
@@ -46,15 +46,12 @@ function openMiniplayer() {
     <template #app-buttons>
       <button
         class="app-button"
+        :title="t('titlebar.miniplayerTooltip')"
         @click="openMiniplayer"
       >
         <span class="material-symbols-outlined">pip</span>
       </button>
     </template>
   </TitleBar>
-  />
-  <div
-    ref="keyboardFocus"
-    tabindex="32767"
-  />
+  <div ref="keyboardFocus" tabindex="32767" />
 </template>

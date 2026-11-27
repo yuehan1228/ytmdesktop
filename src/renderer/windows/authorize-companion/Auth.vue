@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { onBeforeMount, ref } from "vue";
+import { useI18n } from "../../composables/useI18n";
+
+const { t } = useI18n();
 
 const appName = ref("");
 const code = ref("");
@@ -22,29 +25,25 @@ onBeforeMount(async () => {
   <div class="container-wrapper">
     <div class="container">
       <h1 class="title">
-        Companion Authorization Request
+        {{ t("auth.title") }}
       </h1>
       <p class="subtitle">
-        <b>{{ appName }}</b> would like to control YTMDesktop
+        {{ t("auth.subtitlePrefix") }}<b>{{ appName }}</b
+        >{{ t("auth.subtitleSuffix") }}
       </p>
       <p class="code-confirm">
-        Please ensure the code below matches what <b>{{ appName }}</b> is showing
+        {{ t("auth.codeConfirmPrefix") }}<b>{{ appName }}</b
+        >{{ t("auth.codeConfirmSuffix") }}
       </p>
       <p class="code">
         {{ code }}
       </p>
       <div class="buttons">
-        <button
-          class="deny"
-          @click="denyCompanion"
-        >
-          Deny
+        <button class="deny" @click="denyCompanion">
+          {{ t("auth.deny") }}
         </button>
-        <button
-          class="allow"
-          @click="allowCompanion"
-        >
-          Allow
+        <button class="allow" @click="allowCompanion">
+          {{ t("auth.allow") }}
         </button>
       </div>
     </div>

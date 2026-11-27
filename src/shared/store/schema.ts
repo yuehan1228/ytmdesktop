@@ -1,8 +1,10 @@
 export enum TrayIconStyle {
   Auto = 0,
   White = 1,
-  Black = 2
+  Black = 2,
 }
+
+export type AppLanguage = "auto" | "zh-CN" | "en";
 
 export type StoreSchema = {
   metadata: {
@@ -10,6 +12,7 @@ export type StoreSchema = {
     appVersion: string;
   };
   general: {
+    language: AppLanguage;
     disableHardwareAcceleration: boolean;
     hideToTrayOnClose: boolean;
     showNotificationOnSongChange: boolean;

@@ -53,7 +53,8 @@ const config: ForgeConfig = {
         categories: ["AudioVideo", "Audio"],
         mimeType: ["x-scheme-handler/ytmd"],
         section: "sound",
-        icon: "src/assets/icons/ytmd.png"
+        icon: "src/assets/icons/ytmd.png",
+        desktopTemplate: "config/linux/desktop.ejs"
       }
     }),
   ],

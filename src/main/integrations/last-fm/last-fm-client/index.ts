@@ -57,7 +57,7 @@ export enum LastFMErrorCode {
   RadioNotFound = 25,
   APIKeySuspended = 26,
   Deprecated = 27,
-  RateLimitExceeded = 29
+  RateLimitExceeded = 29,
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -92,7 +92,9 @@ export default class LastFMClient {
     }
 
     if (error === LastFMErrorCode.APIKeySuspended) {
-      log.warn("lastfm: api key suspended forbidding any future requests to lastfm");
+      log.warn(
+        "lastfm: api key suspended forbidding any future requests to lastfm",
+      );
       this.apiKeySuspended = true;
     }
   }
@@ -125,14 +127,16 @@ export default class LastFMClient {
       }
 
       const strippedParams = Object.fromEntries(
-        Object.entries(params).filter(([_, value]) => value != null && value != undefined),
+        Object.entries(params).filter(
+          ([_, value]) => value != null && value != undefined,
+        ),
       );
-      const body = {
+      const body: Record<string, string> = {
         ...strippedParams,
         method,
         api_key: this.apiKey,
       };
-      if (authenticated) body.sk = this.sessionKey;
+      if (authenticated && this.sessionKey) body.sk = this.sessionKey;
       body.api_sig = this.sign(body);
       body.format = "json";
 
@@ -141,17 +145,25 @@ export default class LastFMClient {
         body: new URLSearchParams(body),
         signal: AbortSignal.timeout(15 * 1000),
         headers: {
-          "User-Agent": `YTMDesktop/${app.getVersion()} (https://github.com/ytmdesktop/ytmdesktop)`
-        }
+          "User-Agent": `YTMDesktop/${app.getVersion()} (https://github.com/ytmdesktop/ytmdesktop)`,
+        },
       });
 
       const data = await response.json();
       if (data.error) {
         this.modifyClientForLastFMError(data.error);
 
-        const rateLimited = response.status === 429 || data.error == LastFMErrorCode.RateLimitExceeded;
-        const transientFailure = (response.status >= 500 && response.status <= 599) || [LastFMErrorCode.OperationFailed, LastFMErrorCode.ServiceOffline, LastFMErrorCode.ServiceTemporarilyUnvailable].includes(data.error);
-        
+        const rateLimited =
+          response.status === 429 ||
+          data.error == LastFMErrorCode.RateLimitExceeded;
+        const transientFailure =
+          (response.status >= 500 && response.status <= 599) ||
+          [
+            LastFMErrorCode.OperationFailed,
+            LastFMErrorCode.ServiceOffline,
+            LastFMErrorCode.ServiceTemporarilyUnvailable,
+          ].includes(data.error);
+
         if (rateLimited || transientFailure) {
           await sleep(this.getRetryDelay(response, attempt));
           continue;

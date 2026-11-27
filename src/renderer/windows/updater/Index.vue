@@ -1,33 +1,34 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import logo from "~assets/icons/ytmd.png";
+import { useI18n } from "../../composables/useI18n";
+import { I18nKey } from "~shared/i18n";
 
-const appLoadingStatus = ref<string>("Checking for updates...");
+const { t } = useI18n();
+
+const appLoadingStatusKey = ref<I18nKey>("updater.checking");
+const appLoadingStatus = computed(() => t(appLoadingStatusKey.value));
 
 window.ytmd.autoUpdater.onChecking(() => {
-  appLoadingStatus.value = "Checking for updates...";
+  appLoadingStatusKey.value = "updater.checking";
 });
 window.ytmd.autoUpdater.onNotAvailable(() => {
-  appLoadingStatus.value = "No updates available";
+  appLoadingStatusKey.value = "updater.notAvailable";
 });
 window.ytmd.autoUpdater.onAvailable(() => {
-  appLoadingStatus.value = "Downloading update...";
+  appLoadingStatusKey.value = "updater.available";
 });
 window.ytmd.autoUpdater.onDownloaded(() => {
-  appLoadingStatus.value = "Restarting for update...";
+  appLoadingStatusKey.value = "updater.downloaded";
 });
 window.ytmd.autoUpdater.onError(() => {
-  appLoadingStatus.value = "Error checking for updates";
+  appLoadingStatusKey.value = "updater.error";
 });
 </script>
 
 <template>
   <div class="app-updater-container">
-    <img
-      class="logo"
-      draggable="false"
-      :src="logo"
-    >
+    <img class="logo" draggable="false" :src="logo" />
     <div class="music-loader">
       <div class="loader-line" />
       <div class="loader-line" />

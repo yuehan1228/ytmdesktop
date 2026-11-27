@@ -6,13 +6,14 @@ export type WatchDogEvent = "crash";
 export type WatchDogEventCallback = () => void;
 export enum WatchDogApplicationState {
   Normal,
-  Crashed
+  Crashed,
 }
 
 export default class WatchDog extends Service {
-  private eventCallbacks: { [key in WatchDogEvent]: WatchDogEventCallback[] } = {
-    crash: []
-  };
+  private eventCallbacks: { [key in WatchDogEvent]: WatchDogEventCallback[] } =
+    {
+      crash: [],
+    };
 
   private _initialized = false;
   public get initialized() {
@@ -28,10 +29,13 @@ export default class WatchDog extends Service {
     for (let i = 0; i < message.data.length; i++) {
       const data = message.data[i];
 
-      if (data instanceof String) {
+      if (typeof data === "string") {
         if (data.includes("Third-party cookie will be blocked.")) return false;
 
-        message.data[i] = data.replaceAll(/(?<=((https|http):\/\/)?.{1,64}(\..{1,64})?\..{1,64}\/)([\S]+)/gm, "[REDACTED]");
+        message.data[i] = data.replaceAll(
+          /(?<=((https|http):\/\/)?.{1,64}(\..{1,64})?\..{1,64}\/)([\S]+)/gm,
+          "[REDACTED]",
+        );
       }
     }
 
@@ -47,8 +51,10 @@ export default class WatchDog extends Service {
     crashReporter.start({ uploadToServer: false });
 
     log.transports.console.format = "[{processType}][{level}]{text}";
-    log.transports.file.format = "[{y}-{m}-{d} {h}:{i}:{s}.{ms}][{processType}][{level}]{text}";
-    log.eventLogger.format = "Electron event {eventSource}#{eventName} observed";
+    log.transports.file.format =
+      "[{y}-{m}-{d} {h}:{i}:{s}.{ms}][{processType}][{level}]{text}";
+    log.eventLogger.format =
+      "Electron event {eventSource}#{eventName} observed";
 
     log.hooks.push((message, transport) => {
       if (transport !== log.transports.file) return message;
@@ -69,7 +75,9 @@ export default class WatchDog extends Service {
           try {
             await crashCallback();
           } catch (callbackError) {
-            log.warn("An error occurred while running a crash callback and could indicate improper application cleanup");
+            log.warn(
+              "An error occurred while running a crash callback and could indicate improper application cleanup",
+            );
             log.error(callbackError);
           }
         }
@@ -82,7 +90,10 @@ export default class WatchDog extends Service {
           `${error.stack}`;
 
         if (!app.isReady()) {
-          dialog.showErrorBox(`YTMDesktop Crashed`, `Application crashed before ready\n\n${dialogMessage}`);
+          dialog.showErrorBox(
+            `YTMDesktop Crashed`,
+            `Application crashed before ready\n\n${dialogMessage}`,
+          );
         } else {
           const options = ["Copy to Clipboard and Exit", "Exit"];
           if (!app.isPackaged) {
@@ -94,7 +105,7 @@ export default class WatchDog extends Service {
             message: "YTMDesktop Crashed",
             detail: dialogMessage,
             type: "error",
-            buttons: options
+            buttons: options,
           });
 
           // Copy to Clipboard
@@ -107,7 +118,7 @@ export default class WatchDog extends Service {
         if (result === 0 || result === 1) {
           app.exit(1);
         }
-      }
+      },
     });
 
     log.info("WatchDog initialized");
@@ -123,6 +134,6 @@ export default class WatchDog extends Service {
 
   public off(event: WatchDogEvent, callback: () => void) {
     const index = this.eventCallbacks[event].indexOf(callback, 0);
-    if (index > -1) this.eventCallbacks[event] = this.eventCallbacks[event].splice(index, 1);
+    if (index > -1) this.eventCallbacks[event].splice(index, 1);
   }
 }

@@ -1,12 +1,19 @@
-<script setup lang="ts" generic="T extends 'checkbox' | 'file' | 'range' | 'select' | 'custom'">
-import { computed, ref } from "vue";
+<script
+  setup
+  lang="ts"
+  generic="T extends 'checkbox' | 'file' | 'range' | 'select' | 'custom'"
+>
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "../composables/useI18n";
+
+const { t } = useI18n();
 
 type ModelValue = {
   checkbox: boolean;
   file: string;
   range: number;
   custom: never;
-  select: number;
+  select: string | number;
 };
 
 const props = defineProps<{
@@ -24,9 +31,14 @@ const props = defineProps<{
   disabledMessage?: string;
   flexColumn?: boolean;
   beta?: boolean;
-  optionsMap?: { [key: number]: string }; // This is for the select menu
+  optionsMap?: { [key: string | number]: string }; // This is for the select menu
 }>();
-const emit = defineEmits(["update:modelValue", "file-change", "change", "clear"]);
+const emit = defineEmits([
+  "update:modelValue",
+  "file-change",
+  "change",
+  "clear",
+]);
 
 const value = computed({
   get() {
@@ -34,7 +46,7 @@ const value = computed({
   },
   set(value) {
     emit("update:modelValue", value);
-  }
+  },
 });
 
 const hasDescription = computed(() => {
@@ -42,66 +54,88 @@ const hasDescription = computed(() => {
 });
 
 const fileInput = ref(null);
+const selectContainer = ref<HTMLElement | null>(null);
 
 const selectOpen = ref(false);
 const selectedOption = computed(() => {
-  return props.optionsMap[props.modelValue as number];
+  return props.optionsMap?.[props.modelValue as string | number] ?? "";
+});
+
+function handleDocumentClick(event: MouseEvent) {
+  if (
+    selectOpen.value &&
+    selectContainer.value &&
+    !selectContainer.value.contains(event.target as Node)
+  ) {
+    selectOpen.value = false;
+  }
+}
+
+onMounted(() => {
+  document.addEventListener("click", handleDocumentClick);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("click", handleDocumentClick);
 });
 
 // This function should be using ModelValue[T] but because it's bound to @click it doesn't interpret it as correct
-function select(optionKey: string) {
-  value.value = Number.parseInt(optionKey) as ModelValue[T];
+function select(optionKey: string | number) {
+  const isNumeric = typeof props.modelValue === "number";
+  value.value = (
+    isNumeric ? Number.parseInt(String(optionKey), 10) : String(optionKey)
+  ) as ModelValue[T];
   selectOpen.value = false;
   emit("change");
 }
 </script>
 
 <template>
-  <div :class="{ 'ytmd-setting': true, 'indented': props.indented, 'flex-column': props.flexColumn }">
+  <div
+    :class="{
+      'ytmd-setting': true,
+      indented: props.indented,
+      'flex-column': props.flexColumn,
+    }"
+  >
     <p v-if="!disabled && !hasDescription">
-      {{ name }} <span
+      {{ name }}
+      <span
         v-if="restartRequired"
         class="reload-required material-symbols-outlined"
-      >autorenew</span>
-      <span
-        v-if="beta"
-        class="beta-tag"
-        title="This is a beta feature and may not work correctly yet."
-      >BETA</span>
+        >autorenew</span
+      >
+      <span v-if="beta" class="beta-tag" :title="t('common.betaTooltip')">{{
+        t("common.beta")
+      }}</span>
     </p>
-    <div
-      v-else-if="!disabled && hasDescription"
-      class="name-description"
-    >
+    <div v-else-if="!disabled && hasDescription" class="name-description">
       <p class="name">
-        {{ name }} <span
+        {{ name }}
+        <span
           v-if="restartRequired"
           class="reload-required material-symbols-outlined"
-        >autorenew</span>
-        <span
-          v-if="beta"
-          class="beta-tag"
-          title="This is a beta feature and may not work correctly yet."
-        >BETA</span>
+          >autorenew</span
+        >
+        <span v-if="beta" class="beta-tag" :title="t('common.betaTooltip')">{{
+          t("common.beta")
+        }}</span>
       </p>
       <p class="description">
         {{ description }}
       </p>
     </div>
-    <div
-      v-if="disabled"
-      class="disabled-name-message"
-    >
+    <div v-if="disabled" class="disabled-name-message">
       <p class="name">
-        <span class="disabled-tag">DISABLED</span> {{ name }} <span
+        <span class="disabled-tag">{{ t("common.disabled") }}</span> {{ name }}
+        <span
           v-if="restartRequired"
           class="reload-required material-symbols-outlined"
-        >autorenew</span>
-        <span
-          v-if="beta"
-          class="beta-tag"
-          title="This is a beta feature and may not work correctly yet."
-        >BETA</span>
+          >autorenew</span
+        >
+        <span v-if="beta" class="beta-tag" :title="t('common.betaTooltip')">{{
+          t("common.beta")
+        }}</span>
       </p>
       <p class="message">
         {{ disabledMessage }}
@@ -109,16 +143,18 @@ function select(optionKey: string) {
     </div>
 
     <input
-      v-if="type !== 'file' && type !== 'range' && type !== 'select' && type !== 'custom'"
+      v-if="
+        type !== 'file' &&
+        type !== 'range' &&
+        type !== 'select' &&
+        type !== 'custom'
+      "
       v-model="value"
       :disabled="disabled"
       :type="props.type"
       @change="$emit('change', $event)"
-    >
-    <div
-      v-if="type == 'range'"
-      class="range-selector"
-    >
+    />
+    <div v-if="type == 'range'" class="range-selector">
       <span class="range-value">{{ value }}</span>
       <input
         v-model="value"
@@ -128,12 +164,9 @@ function select(optionKey: string) {
         :min="props.min"
         :step="props.step"
         @change="$emit('change', $event)"
-      >
+      />
     </div>
-    <div
-      v-if="type == 'file'"
-      class="file-picker"
-    >
+    <div v-if="type == 'file'" class="file-picker">
       <input
         ref="fileInput"
         :disabled="disabled"
@@ -141,12 +174,9 @@ function select(optionKey: string) {
         accept=".css"
         :data-setting="bindSetting"
         @change="$emit('file-change', $event)"
-      >
+      />
       <div class="file-input-button">
-        <button
-          class="choose"
-          @click="fileInput.click()"
-        >
+        <button class="choose" @click="fileInput.click()">
           <span class="material-symbols-outlined">file_open</span>
         </button>
         <input
@@ -154,37 +184,29 @@ function select(optionKey: string) {
           type="text"
           readonly
           class="path"
-          placeholder="No file chosen"
+          :placeholder="t('common.noFileChosen')"
           :value="value"
-        >
-        <button
-          v-if="value"
-          class="remove"
-          @click="$emit('clear')"
-        >
+        />
+        <button v-if="value" class="remove" @click="$emit('clear')">
           <span class="material-symbols-outlined">delete</span>
         </button>
       </div>
     </div>
     <div
       v-if="type == 'select'"
+      ref="selectContainer"
       :class="{ select: true, open: selectOpen }"
     >
-      <div
-        class="selected"
-        @click="selectOpen = !selectOpen"
-      >
+      <div class="selected" @click="selectOpen = !selectOpen">
         <p class="text">
           {{ selectedOption }}
         </p>
-        <span
-          v-if="!selectOpen"
-          class="material-symbols-outlined"
-        >arrow_drop_down</span>
-        <span
-          v-if="selectOpen"
-          class="material-symbols-outlined"
-        >arrow_drop_up</span>
+        <span v-if="!selectOpen" class="material-symbols-outlined"
+          >arrow_drop_down</span
+        >
+        <span v-if="selectOpen" class="material-symbols-outlined"
+          >arrow_drop_up</span
+        >
       </div>
       <div class="options">
         <div

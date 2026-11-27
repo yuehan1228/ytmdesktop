@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useI18n } from "../composables/useI18n";
+
+const { t } = useI18n();
 
 const props = defineProps({
   modelValue: {
     type: String,
-    default: ""
-  }
+    default: "",
+  },
 });
 const emit = defineEmits(["update:modelValue", "change"]);
 
@@ -19,7 +22,7 @@ const currentKeybind = computed({
   set(value) {
     emit("update:modelValue", value);
     emit("change");
-  }
+  },
 });
 
 function startEditing() {
@@ -79,7 +82,8 @@ function validateKey(event: KeyboardEvent) {
   if (event.code === "ArrowLeft") return "Left";
   if (event.code === "ArrowRight") return "Right";
   if (event.shiftKey && event.code === "Equal") return "Plus";
-  if (event.keyCode >= 65 && event.keyCode <= 90) return event.key.toUpperCase();
+  if (event.keyCode >= 65 && event.keyCode <= 90)
+    return event.key.toUpperCase();
 
   return event.key;
 }
@@ -113,19 +117,11 @@ function keybindInputKeyDown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div :class="{ 'keybind': true, 'is-editing': isEditing }">
-    <p
-      v-if="!currentKeybind"
-      class="keybind-text"
-      @click="startEditing"
-    >
-      None
+  <div :class="{ keybind: true, 'is-editing': isEditing }">
+    <p v-if="!currentKeybind" class="keybind-text" @click="startEditing">
+      {{ t("common.none") }}
     </p>
-    <p
-      v-else
-      class="keybind-text"
-      @click="startEditing"
-    >
+    <p v-else class="keybind-text" @click="startEditing">
       {{ currentKeybind }}
     </p>
     <input
@@ -135,7 +131,7 @@ function keybindInputKeyDown(event: KeyboardEvent) {
       @focus="keybindInputFocused"
       @blur="keybindInputBlurred"
       @keydown="keybindInputKeyDown"
-    >
+    />
     <button
       class="remove"
       :disabled="!currentKeybind"

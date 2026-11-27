@@ -338,7 +338,8 @@ export class AppWindow<
     if (process.platform !== "win32") return;
 
     this.thumbarButtons = buttons;
-    if (this.electronWindow?.isVisible()) this.electronWindow?.setThumbarButtons(buttons);
+    if (this.electronWindow?.isVisible())
+      this.electronWindow?.setThumbarButtons(buttons);
   }
 
   public setProgressBar(
@@ -532,7 +533,8 @@ export class AppWindow<
     this.electronWindow?.on("show", () => {
       // Potential upstream bug with electron where a call to setThumbarButtons permanently fails if it's called before the window is shown and visible
       // https://github.com/ytmdesktop/ytmdesktop/issues/1850
-      if (this.thumbarButtons) this.electronWindow?.setThumbarButtons(this.thumbarButtons);
+      if (process.platform === "win32" && this.thumbarButtons)
+        this.electronWindow?.setThumbarButtons(this.thumbarButtons);
     });
 
     //#region Proxy rest of events
@@ -586,6 +588,14 @@ export class AppWindow<
         this.sendWindowControlsStateIpc.bind(this),
       );
       browserWindow.on("restore", this.sendWindowControlsStateIpc.bind(this));
+      browserWindow.on(
+        "enter-full-screen",
+        this.sendWindowControlsStateIpc.bind(this),
+      );
+      browserWindow.on(
+        "leave-full-screen",
+        this.sendWindowControlsStateIpc.bind(this),
+      );
       browserWindow.on(
         "always-on-top-changed",
         this.sendWindowControlsStateIpc.bind(this),

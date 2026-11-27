@@ -2,6 +2,9 @@
 import { computed, ref } from "vue";
 import logo from "~assets/icons/ytmd.png";
 import { YTMViewStatus } from "~shared/types";
+import { useI18n } from "../composables/useI18n";
+
+const { t } = useI18n();
 
 const unresponsive = ref(false);
 const hide = ref(false);
@@ -9,11 +12,11 @@ const ytmViewLoadingStatus = ref<YTMViewStatus>(YTMViewStatus.Loading);
 const ytmViewLoadingStatusMessage = computed(() => {
   switch (ytmViewLoadingStatus.value) {
     case YTMViewStatus.Loading:
-      return "Loading YouTube Music...";
+      return t("loading.loadingYTM");
     case YTMViewStatus.Hooking:
-      return "Waiting for YTMDesktop hooks...";
+      return t("loading.waitingHooks");
     case YTMViewStatus.Ready:
-      return "Ready";
+      return t("loading.ready");
     default:
       return "";
   }
@@ -36,10 +39,10 @@ window.ytmd.ytmViewStatusChanged((status: YTMViewStatus) => {
 
   ytmViewLoadingStatus.value = status;
 });
-window.ytmd.ytmViewLoadError(loadError => {
+window.ytmd.ytmViewLoadError((loadError) => {
   ytmViewLoadError.value = loadError;
 });
-window.ytmd.memoryStore.onStateChanged(newState => {
+window.ytmd.memoryStore.onStateChanged((newState) => {
   unresponsive.value = newState.ytmViewUnresponsive ?? false;
 });
 
@@ -60,26 +63,14 @@ function refreshYtm() {
 </script>
 
 <template>
-  <Transition
-    name="fade"
-    @after-leave="onHide"
-  >
-    <div
-      v-if="!hide"
-      class="ytmview-loading-container"
-    >
-      <Transition
-        name="fade"
-        @after-leave="onHide"
-      >
+  <Transition name="fade" @after-leave="onHide">
+    <div v-if="!hide" class="ytmview-loading-container">
+      <Transition name="fade" @after-leave="onHide">
         <div
           v-if="ytmViewLoadingStatus != YTMViewStatus.Ready"
           class="ytmview-loading"
         >
-          <img
-            class="logo"
-            :src="logo"
-          >
+          <img class="logo" :src="logo" />
           <div class="music-loader">
             <div class="loader-line" />
             <div class="loader-line" />
@@ -90,42 +81,32 @@ function refreshYtm() {
             <div class="loader-line" />
             <div class="loader-line" />
           </div>
-          <p
-            v-if="!ytmViewLoadError"
-            class="ytmview-loading-status"
-          >
+          <p v-if="!ytmViewLoadError" class="ytmview-loading-status">
             {{ ytmViewLoadingStatusMessage }}
           </p>
-          <div
-            v-else
-            class="load-error-container"
-          >
+          <div v-else class="load-error-container">
             <p class="ytmview-loading-status error">
-              Failed to load YouTube Music: {{ ytmViewLoadError.description }} ({{ ytmViewLoadError.code }})
+              {{
+                t("loading.loadFailed", {
+                  description: ytmViewLoadError.description,
+                  code: ytmViewLoadError.code,
+                })
+              }}
             </p>
-            <button
-              class="refresh-ytm-button"
-              @click="refreshYtm"
-            >
-              Refresh YouTube Music
+            <button class="refresh-ytm-button" @click="refreshYtm">
+              {{ t("loading.refreshYTM") }}
             </button>
           </div>
           <div
             v-if="ytmViewLoadTimedOut && !ytmViewLoadError"
             class="ytmview-loading-timeout"
           >
-            <span>YouTube Music is taking longer than usual to load</span>
+            <span>{{ t("loading.takingLonger") }}</span>
           </div>
         </div>
       </Transition>
-      <Transition
-        name="fade"
-        @after-leave="onHide"
-      >
-        <div
-          v-if="unresponsive"
-          class="ytmview-unresponsive"
-        />
+      <Transition name="fade" @after-leave="onHide">
+        <div v-if="unresponsive" class="ytmview-unresponsive" />
       </Transition>
     </div>
   </Transition>

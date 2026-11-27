@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import Miniplayer from "./Miniplayer.vue";
+import { useI18n } from "../../composables/useI18n";
+
+const { t } = useI18n();
 
 const isWayland = ref(window.ytmd.isWayland());
 const alwaysOnTop = ref(true);
 
-window.ytmd.handleWindowEvents(windowState => {
+window.ytmd.handleWindowEvents((windowState) => {
   alwaysOnTop.value = windowState.alwaysOnTop;
 });
 
@@ -24,22 +27,24 @@ function pinUnpinMiniplayer() {
     <div class="button-container">
       <button
         class="pin"
-        :title="!isWayland ? `Pin/Unpin Miniplayer` : `Use your native window manager to pin the miniplayer`"
+        :title="
+          !isWayland
+            ? t('miniplayer.pinTooltip')
+            : t('miniplayer.waylandPinTooltip')
+        "
         @click="pinUnpinMiniplayer"
         :disabled="isWayland"
       >
-        <span
-          v-if="alwaysOnTop"
-          class="icon material-symbols-outlined"
-        >keep</span>
-        <span
-          v-if="!alwaysOnTop"
-          class="icon material-symbols-outlined"
-        >keep_off</span>
+        <span v-if="alwaysOnTop" class="icon material-symbols-outlined"
+          >keep</span
+        >
+        <span v-if="!alwaysOnTop" class="icon material-symbols-outlined"
+          >keep_off</span
+        >
       </button>
       <button
         class="pip-exit"
-        title="Close Miniplayer"
+        :title="t('miniplayer.closeTooltip')"
         @click="closeMiniplayer"
       >
         <span class="icon material-symbols-outlined">pip_exit</span>

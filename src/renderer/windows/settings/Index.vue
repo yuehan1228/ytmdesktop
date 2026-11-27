@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import TitleBar from "../../components/TitleBar.vue";
 import Settings from "./Settings.vue";
+import { useI18n } from "../../composables/useI18n";
+
+const { t } = useI18n();
 </script>
 
 <template>
   <div class="container">
     <TitleBar
       class="titlebar"
-      title="Settings"
+      :title="t('titlebar.settings')"
       icon="settings"
     />
     <Suspense>

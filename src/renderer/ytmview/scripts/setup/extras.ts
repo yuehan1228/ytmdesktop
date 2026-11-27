@@ -536,96 +536,113 @@ export async function createAdditionalPlayerBarControls() {
     }
   });
 
+  let lastMenuRef: unknown = null;
+  let lastFeedbackToggleStatesRef: unknown = null;
+
   ytmStore.subscribe(() => {
-    const state = ytmStore.getState();
+    try {
+      const state = ytmStore.getState();
+      const playerBar = document.querySelector(
+        "ytmusic-app-layout>ytmusic-player-bar",
+      ) as any;
+      const currentMenu = playerBar?.getMenuRenderer?.();
 
-    // Update library button for current data
-    const currentMenu = (
-      document.querySelector("ytmusic-app-layout>ytmusic-player-bar") as any
-    )?.getMenuRenderer();
-    if (currentMenu) {
-      if (playlistButton.classList.contains("hidden")) {
-        playlistButton.classList.remove("hidden");
+      if (
+        currentMenu === lastMenuRef &&
+        state.toggleStates?.feedbackToggleStates === lastFeedbackToggleStatesRef
+      ) {
+        return;
       }
+      lastMenuRef = currentMenu;
+      lastFeedbackToggleStatesRef = state.toggleStates?.feedbackToggleStates;
 
-      let foundLibraryButton = false;
-      for (let i = 0; i < currentMenu.items.length; i++) {
-        const item = currentMenu.items[i];
-        if (item.toggleMenuServiceItemRenderer) {
-          if (
-            item.toggleMenuServiceItemRenderer.defaultIcon.iconType ===
-              "LIBRARY_SAVED" ||
-            item.toggleMenuServiceItemRenderer.defaultIcon.iconType ===
-              "LIBRARY_ADD"
-          ) {
-            foundLibraryButton = true;
-            libraryFeedbackDefaultToken =
-              item.toggleMenuServiceItemRenderer.defaultServiceEndpoint
-                .feedbackEndpoint.feedbackToken;
-            libraryFeedbackToggledToken =
-              item.toggleMenuServiceItemRenderer.toggledServiceEndpoint
-                .feedbackEndpoint.feedbackToken;
+      // Update library button for current data
+      if (currentMenu) {
+        if (playlistButton.classList.contains("hidden")) {
+          playlistButton.classList.remove("hidden");
+        }
 
+        let foundLibraryButton = false;
+        for (let i = 0; i < currentMenu.items.length; i++) {
+          const item = currentMenu.items[i];
+          if (item.toggleMenuServiceItemRenderer) {
             if (
-              state.toggleStates.feedbackToggleStates[
-                libraryFeedbackDefaultToken
-              ] !== undefined &&
-              state.toggleStates.feedbackToggleStates[
-                libraryFeedbackDefaultToken
-              ] !== null
+              item.toggleMenuServiceItemRenderer.defaultIcon.iconType ===
+                "LIBRARY_SAVED" ||
+              item.toggleMenuServiceItemRenderer.defaultIcon.iconType ===
+                "LIBRARY_ADD"
             ) {
-              libraryButtonData.toggled =
+              foundLibraryButton = true;
+              libraryFeedbackDefaultToken =
+                item.toggleMenuServiceItemRenderer.defaultServiceEndpoint
+                  .feedbackEndpoint.feedbackToken;
+              libraryFeedbackToggledToken =
+                item.toggleMenuServiceItemRenderer.toggledServiceEndpoint
+                  .feedbackEndpoint.feedbackToken;
+
+              if (
                 state.toggleStates.feedbackToggleStates[
                   libraryFeedbackDefaultToken
-                ];
-              libraryButton.setters.data(libraryButtonData);
-            } else {
-              libraryButtonData.toggled = false;
-              libraryButton.setters.data(libraryButtonData);
-            }
+                ] !== undefined &&
+                state.toggleStates.feedbackToggleStates[
+                  libraryFeedbackDefaultToken
+                ] !== null
+              ) {
+                libraryButtonData.toggled =
+                  state.toggleStates.feedbackToggleStates[
+                    libraryFeedbackDefaultToken
+                  ];
+                libraryButton.setters.data(libraryButtonData);
+              } else {
+                libraryButtonData.toggled = false;
+                libraryButton.setters.data(libraryButtonData);
+              }
 
-            if (
-              item.toggleMenuServiceItemRenderer.defaultIcon.iconType ===
-              "LIBRARY_SAVED"
-            ) {
-              // Default value is saved to library (false == remove from library, true == add to library)
-              if (libraryButtonData.toggled) {
-                libraryButton.setters.iconName("yt-sys-icons:library_add");
-              } else {
-                libraryButton.setters.iconName("yt-sys-icons:library_saved");
+              if (
+                item.toggleMenuServiceItemRenderer.defaultIcon.iconType ===
+                "LIBRARY_SAVED"
+              ) {
+                // Default value is saved to library (false == remove from library, true == add to library)
+                if (libraryButtonData.toggled) {
+                  libraryButton.setters.iconName("yt-sys-icons:library_add");
+                } else {
+                  libraryButton.setters.iconName("yt-sys-icons:library_saved");
+                }
+              } else if (
+                item.toggleMenuServiceItemRenderer.defaultIcon.iconType ===
+                "LIBRARY_ADD"
+              ) {
+                // Default value is add to library (false == add to library, true == remove from library)
+                if (libraryButtonData.toggled) {
+                  libraryButton.setters.iconName("yt-sys-icons:library_saved");
+                } else {
+                  libraryButton.setters.iconName("yt-sys-icons:library_add");
+                }
               }
-            } else if (
-              item.toggleMenuServiceItemRenderer.defaultIcon.iconType ===
-              "LIBRARY_ADD"
-            ) {
-              // Default value is add to library (false == add to library, true == remove from library)
-              if (libraryButtonData.toggled) {
-                libraryButton.setters.iconName("yt-sys-icons:library_saved");
-              } else {
-                libraryButton.setters.iconName("yt-sys-icons:library_add");
-              }
+              break;
             }
-            break;
           }
         }
-      }
 
-      if (!foundLibraryButton) {
+        if (!foundLibraryButton) {
+          if (!libraryButton.classList.contains("hidden")) {
+            libraryButton.classList.add("hidden");
+          }
+        } else {
+          if (libraryButton.classList.contains("hidden")) {
+            libraryButton.classList.remove("hidden");
+          }
+        }
+      } else {
         if (!libraryButton.classList.contains("hidden")) {
           libraryButton.classList.add("hidden");
         }
-      } else {
-        if (libraryButton.classList.contains("hidden")) {
-          libraryButton.classList.remove("hidden");
+        if (!playlistButton.classList.contains("hidden")) {
+          playlistButton.classList.add("hidden");
         }
       }
-    } else {
-      if (!libraryButton.classList.contains("hidden")) {
-        libraryButton.classList.add("hidden");
-      }
-      if (!playlistButton.classList.contains("hidden")) {
-        playlistButton.classList.add("hidden");
-      }
+    } catch (err) {
+      console.error("[ytmd-err(createAdditionalPlayerBarControls)]", err);
     }
   });
 }
@@ -636,6 +653,12 @@ export async function addTimedLyrics() {
 
   let currentLyricBrowseId = "";
   let currentTimedLyrics: { timedLyrics: any; source: any } | null = null;
+  let parsedLyricEntries: {
+    startMs: number;
+    endMs: number;
+    el: HTMLParagraphElement;
+  }[] = [];
+  let lastActiveIndex = -1;
   let autoScrolling = false;
   let autoScrollPaused = false;
   let autoScrollRafId: number | null = null;
@@ -726,7 +749,12 @@ export async function addTimedLyrics() {
 
         timedLyricsSource.innerText = source;
 
-        const lyricElements: Element[] = [];
+        const lyricElements: HTMLParagraphElement[] = [];
+        const entries: {
+          startMs: number;
+          endMs: number;
+          el: HTMLParagraphElement;
+        }[] = [];
         for (const lyric of timedLyrics) {
           const lyricElement = document.createElement("p");
           lyricElement.innerText = lyric.lyricLine;
@@ -746,7 +774,14 @@ export async function addTimedLyrics() {
             );
           };
           lyricElements.push(lyricElement);
+          entries.push({
+            startMs: parseInt(lyric.cueRange.startTimeMilliseconds, 10),
+            endMs: parseInt(lyric.cueRange.endTimeMilliseconds, 10),
+            el: lyricElement,
+          });
         }
+        parsedLyricEntries = entries;
+        lastActiveIndex = -1;
         timedLyricsContainer.replaceChildren(...lyricElements);
 
         currentTimedLyrics = {
@@ -755,9 +790,13 @@ export async function addTimedLyrics() {
         };
       } else {
         currentTimedLyrics = null;
+        parsedLyricEntries = [];
+        lastActiveIndex = -1;
       }
     } catch {
-      /* empty */
+      currentTimedLyrics = null;
+      parsedLyricEntries = [];
+      lastActiveIndex = -1;
     }
   }
 
@@ -804,7 +843,12 @@ export async function addTimedLyrics() {
     return 1 - (1 - x) * (1 - x);
   }
 
-  function smoothScrollToCenter(container, element, duration = 250, easing = easeOutQuad) {
+  function smoothScrollToCenter(
+    container,
+    element,
+    duration = 250,
+    easing = easeOutQuad,
+  ) {
     const containerRect = container.getBoundingClientRect();
     const elementRect = element.getBoundingClientRect();
 
@@ -839,70 +883,94 @@ export async function addTimedLyrics() {
     });
   }
 
-  // This could definitely be optimized far better
   async function updateLyricLines(progress) {
-    const msProgress = progress * 1000;
-    for (const lyric of timedLyricsContainer.children) {
-      const lyricStart = parseInt(lyric.getAttribute("data-start-ms")!);
-      const lyricEnd = parseInt(lyric.getAttribute("data-end-ms")!);
+    if (!currentTimedLyrics || parsedLyricEntries.length === 0) return;
 
-      if (msProgress >= lyricStart && msProgress < lyricEnd) {
-        if (!lyric.classList.contains("active")) {
-          lyric.classList.add("active");
-          if (!autoScrollPaused && viewingLyricsTab) {
-            autoScrolling = true;
-            try {
-              await smoothScrollToCenter(tabRenderer, lyric, 500);
-            } catch {}
-            autoScrolling = false;
-          }
-        }
-      } else {
-        if (lyric.classList.contains("active"))
-          lyric.classList.remove("active");
+    const msProgress = progress * 1000;
+    let activeIndex = -1;
+    for (let i = 0; i < parsedLyricEntries.length; i++) {
+      const entry = parsedLyricEntries[i];
+      if (msProgress >= entry.startMs && msProgress < entry.endMs) {
+        activeIndex = i;
+        break;
+      }
+    }
+
+    if (activeIndex === lastActiveIndex) return;
+
+    if (lastActiveIndex >= 0 && parsedLyricEntries[lastActiveIndex]) {
+      parsedLyricEntries[lastActiveIndex].el.classList.remove("active");
+    }
+    lastActiveIndex = activeIndex;
+
+    if (activeIndex >= 0) {
+      const activeEntry = parsedLyricEntries[activeIndex];
+      activeEntry.el.classList.add("active");
+      if (!autoScrollPaused && viewingLyricsTab) {
+        autoScrolling = true;
+        try {
+          await smoothScrollToCenter(tabRenderer, activeEntry.el, 500);
+        } catch {}
+        autoScrolling = false;
       }
     }
   }
 
   ytmStore.subscribe(async () => {
-    const state = ytmStore.getState();
-    if (state.playerPage && state.playerPage.playerPageTabs) {
+    try {
+      const state = ytmStore.getState();
+      if (!state.playerPage || !state.playerPage.playerPageTabs) return;
+
       let lyricsTab = -1;
       for (let i = 0; i < state.playerPage.playerPageTabs.length; i++) {
         const tab = state.playerPage.playerPageTabs[i];
         // Check if this is the Music Page Lyrics tab
         if (
-          tab.tabRenderer?.endpoint?.browseEndpoint?.browseId.startsWith("MPLY")
+          tab.tabRenderer?.endpoint?.browseEndpoint?.browseId?.startsWith(
+            "MPLY",
+          )
         ) {
           lyricsTab = i;
           break;
         }
       }
 
+      if (lyricsTab === -1) {
+        viewingLyricsTab = false;
+        ytmLyricTabContents = null;
+        return;
+      }
+
       const lyricBrowseId =
         state.playerPage.playerPageTabs[lyricsTab].tabRenderer.endpoint
           .browseEndpoint.browseId;
+      let lyricsReloaded = false;
       if (currentLyricBrowseId !== lyricBrowseId) {
         currentLyricBrowseId = lyricBrowseId;
         enableAutoScroll();
         await getTimedLyrics();
+        lyricsReloaded = true;
       }
 
       if (state.playerPage.playerPageTabSelectedIndex === lyricsTab) {
+        const wasViewingLyricsTab = viewingLyricsTab;
         viewingLyricsTab = true;
-        if (
-          state.player.playerResponse.videoDetails.musicVideoType !==
-          "MUSIC_VIDEO_TYPE_OMV"
-        ) {
-          await updateLyricsTab();
-          enableAutoScroll();
-          autoScrolling = true;
-          timedLyricsContainer.querySelector(".active")?.scrollIntoView({
-            behavior: "instant",
-            block: "center",
-            inline: "center",
-          });
-        } else {
+        const isOMV =
+          state.player?.playerResponse?.videoDetails?.musicVideoType ===
+          "MUSIC_VIDEO_TYPE_OMV";
+
+        if (!isOMV) {
+          if (!wasViewingLyricsTab || lyricsReloaded) {
+            await updateLyricsTab();
+            enableAutoScroll();
+            autoScrolling = true;
+            timedLyricsContainer.querySelector(".active")?.scrollIntoView({
+              behavior: "instant",
+              block: "center",
+              inline: "center",
+            });
+          }
+        } else if (wasViewingLyricsTab || lyricsReloaded) {
           if (currentTimedLyrics) {
             const contents = (await waitForElement(
               tabRenderer,
@@ -912,10 +980,12 @@ export async function addTimedLyrics() {
               contents.replaceChildren(...ytmLyricTabContents);
           }
         }
-      } else if (state.playerPage.playerPageTabSelectedIndex !== lyricsTab) {
+      } else {
         viewingLyricsTab = false;
         ytmLyricTabContents = null;
       }
+    } catch (err) {
+      console.error("[ytmd-err(addTimedLyrics)]", err);
     }
   });
 

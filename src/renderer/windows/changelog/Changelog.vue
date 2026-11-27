@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import markdownit from 'markdown-it';
+import markdownit from "markdown-it";
+import { useI18n } from "../../composables/useI18n";
+
+const { t } = useI18n();
+
 const md = markdownit({
   linkify: true,
   html: true,
@@ -7,14 +11,12 @@ const md = markdownit({
 
 const releaseMetadata = await window.ytmd.getReleaseMetadata();
 const mdRender = md.render(releaseMetadata.notes);
-
-const appVersion = await window.ytmd.getAppVersion();
 </script>
 
 <template>
   <div class="changelog-container">
     <h1 class="updated-header">
-      YTMDesktop has Updated!
+      {{ t("changelog.updatedHeader") }}
     </h1>
     <h2 class="app-version">
       {{ releaseMetadata.name }}

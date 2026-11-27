@@ -3,29 +3,38 @@
 
 import { contextBridge, ipcRenderer } from "electron";
 import Store from "../../store-ipc/store";
+import { createI18nBridge } from "../../store-ipc/i18n";
 import { StoreSchema } from "~shared/store/schema";
 import { WindowsEventArguments } from "~shared/types";
 
 const store = new Store<StoreSchema>();
 
 contextBridge.exposeInMainWorld("ytmd", {
+  i18n: createI18nBridge(),
   minimizeWindow: () => ipcRenderer.send("windowControls:minimize"),
   maximizeWindow: () => ipcRenderer.send("windowControls:maximize"),
   restoreWindow: () => ipcRenderer.send("windowControls:restore"),
   closeWindow: () => ipcRenderer.send("windowControls:close"),
   handleWindowEvents: (callback: (args: WindowsEventArguments) => void) =>
-    ipcRenderer.on("windowControls:stateChanged", (event: Electron.IpcRendererEvent, args: WindowsEventArguments) => {
-      callback(args);
-    }),
+    ipcRenderer.on(
+      "windowControls:stateChanged",
+      (event: Electron.IpcRendererEvent, args: WindowsEventArguments) => {
+        callback(args);
+      },
+    ),
   requestWindowState: () => ipcRenderer.send("windowControls:requestState"),
 
   store: {
     set: (key: string, value: unknown) => store.set(key, value),
     get: async (key: keyof StoreSchema) => await store.get(key),
     reset: (key: keyof StoreSchema) => store.reset(key),
-    onDidAnyChange: (callback: (newState: StoreSchema, oldState: StoreSchema) => void) => store.onDidAnyChange(callback)
+    onDidAnyChange: (
+      callback: (newState: StoreSchema, oldState: StoreSchema) => void,
+    ) => store.onDidAnyChange(callback),
   },
 
-  getAppVersion: async (): Promise<string> => await ipcRenderer.invoke("app:getVersion"),
-  getReleaseMetadata: async (): Promise<string> => await ipcRenderer.invoke("changelog:getReleaseMetadata")
+  getAppVersion: async (): Promise<string> =>
+    await ipcRenderer.invoke("app:getVersion"),
+  getReleaseMetadata: async (): Promise<string> =>
+    await ipcRenderer.invoke("changelog:getReleaseMetadata"),
 });

@@ -7,7 +7,8 @@ import Service from "../service";
 import AppWindowManager from "../windowmanager";
 
 export default class ConfigStore extends Service {
-  public static override readonly dependencies: DependencyConstructor<Service>[] = [AppWindowManager];
+  public static override readonly dependencies: DependencyConstructor<Service>[] =
+    [AppWindowManager];
 
   private conf!: Conf<StoreSchema>;
 
@@ -25,28 +26,29 @@ export default class ConfigStore extends Service {
       defaults: {
         metadata: {
           version: 1,
-          appVersion: app.getVersion()
+          appVersion: app.getVersion(),
         },
         general: {
+          language: "auto",
           disableHardwareAcceleration: false,
           hideToTrayOnClose: false,
           showNotificationOnSongChange: false,
           startOnBoot: false,
-          startMinimized: false
+          startMinimized: false,
         },
         appearance: {
           alwaysShowVolumeSlider: false,
           customCSSEnabled: false,
           customCSSPath: null,
           zoom: 100,
-          trayIconStyle: TrayIconStyle.Auto
+          trayIconStyle: TrayIconStyle.Auto,
         },
         playback: {
           continueWhereYouLeftOff: true,
           continueWhereYouLeftOffPaused: true,
           enableSpeakerFill: false,
           progressInTaskbar: false,
-          ratioVolume: false
+          ratioVolume: false,
         },
         integrations: {
           companionServerEnabled: false,
@@ -54,7 +56,7 @@ export default class ConfigStore extends Service {
           companionServerCORSWildcardEnabled: true,
           discordPresenceEnabled: false,
           lastFMEnabled: false,
-          enhancedMediaServiceEnabled: true
+          enhancedMediaServiceEnabled: true,
         },
         shortcuts: {
           playPause: "",
@@ -66,7 +68,7 @@ export default class ConfigStore extends Service {
           volumeDown: "",
           volumeMute: "",
           toggleShuffle: "",
-          toggleRepeat: ""
+          toggleRepeat: "",
         },
         state: {
           lastUrl: "https://music.youtube.com/",
@@ -74,21 +76,23 @@ export default class ConfigStore extends Service {
           lastVideoId: "",
           windowBounds: null,
           windowMaximized: false,
-          miniplayerWindowBounds: null
+          miniplayerWindowBounds: null,
         },
         lastfm: {
           sessionKey: null,
-          scrobblePercent: 50
+          scrobblePercent: 50,
         },
         developer: {
-          enableDevTools: false
-        }
+          enableDevTools: false,
+        },
       },
       beforeEachMigration: (store, context) => {
-        log.info(`Performing store migration from ${context.fromVersion} to ${context.toVersion}`);
+        log.info(
+          `Performing store migration from ${context.fromVersion} to ${context.toVersion}`,
+        );
       },
       migrations: {
-        ">=2.0.0": store => {
+        ">=2.0.0": (store) => {
           // @ts-expect-error Removed property which will error in TypeScript
           store.delete("integrations.companionServerAuthWindowEnabled");
           // @ts-expect-error Removed property which will error in TypeScript
@@ -97,17 +101,17 @@ export default class ConfigStore extends Service {
             store.set("appearance.zoom", 100);
           }
         },
-        ">=2.0.1": store => {
+        ">=2.0.1": (store) => {
           if (!store.has("lastfm.scrobblePercent")) {
             store.set("lastfm.scrobblePercent", 50);
           }
         },
-        ">=2.0.7": store => {
+        ">=2.0.7": (store) => {
           if (!store.has("appearance.trayIconStyle")) {
             store.set("appearance.trayIconStyle", 0);
           }
         },
-        ">=2.1.0": store => {
+        ">=2.1.0": (store) => {
           if (!store.has("shortcuts.volumeMute")) {
             store.set("shortcuts.volumeMute", "");
           }
@@ -149,13 +153,30 @@ export default class ConfigStore extends Service {
             // @ts-expect-error Removed store key
             store.delete("lastfm.token");
           }
-        }
-      }
+
+          if (!store.has("general.language")) {
+            store.set("general.language", "auto");
+          }
+        },
+      },
     });
+
+    if (!this.conf.has("general.language")) {
+      this.conf.set("general.language", "auto");
+    }
 
     if (this.conf.get("general.disableHardwareAcceleration")) {
       app.disableHardwareAcceleration();
       log.info("Hardware acceleration disabled");
+    } else if (process.platform === "linux") {
+      app.commandLine.appendSwitch("ozone-platform-hint", "auto");
+      app.commandLine.appendSwitch("ignore-gpu-blocklist");
+      app.commandLine.appendSwitch("enable-gpu-rasterization");
+      app.commandLine.appendSwitch("enable-zero-copy");
+      app.commandLine.appendSwitch(
+        "enable-features",
+        "VaapiVideoDecodeLinuxGL,VaapiIgnoreDriverChecks",
+      );
     }
     if (this.conf.get("playback.enableSpeakerFill")) {
       app.commandLine.appendSwitch("try-supported-channel-layouts");
@@ -164,7 +185,8 @@ export default class ConfigStore extends Service {
   }
 
   public override onInitialized() {
-    if (this._initialized) throw new Error("ConfigStore is already initialized!");
+    if (this._initialized)
+      throw new Error("ConfigStore is already initialized!");
     this._initialized = true;
 
     const windowManager = this.getDependency(AppWindowManager);
@@ -182,6 +204,13 @@ export default class ConfigStore extends Service {
 
     ipcMain.on("configStore:set", (_event, key, value) => {
       return this.set(key, value);
+    });
+
+    ipcMain.handle("i18n:getLocaleInfo", () => {
+      return {
+        language: this.get("general.language") ?? "auto",
+        systemLocale: app.getLocale(),
+      };
     });
 
     log.info("ConfigStore initialized");
@@ -205,9 +234,17 @@ export default class ConfigStore extends Service {
   }
 
   // TODO: This should probably be moved somewhere else as this isn't the job of the config store
-  private reconcileConfig(newState: Readonly<StoreSchema>, _oldState?: Readonly<StoreSchema> | undefined) {
-    app.setLoginItemSettings({
-      openAtLogin: newState.general.startOnBoot
-    });
+  private reconcileConfig(
+    newState: Readonly<StoreSchema>,
+    oldState?: Readonly<StoreSchema> | undefined,
+  ) {
+    if (
+      (process.platform === "win32" || process.platform === "darwin") &&
+      newState.general.startOnBoot !== oldState?.general.startOnBoot
+    ) {
+      app.setLoginItemSettings({
+        openAtLogin: newState.general.startOnBoot,
+      });
+    }
   }
 }

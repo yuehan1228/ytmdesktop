@@ -1,4 +1,14 @@
-import { LikeStatus, PlayerQueue, PlayerQueueItem, PlayerSignal, PlayerState, RepeatMode, VideoDetails, VideoState, VideoType } from "~shared/playerstatestore/types";
+import {
+  LikeStatus,
+  PlayerQueue,
+  PlayerQueueItem,
+  PlayerSignal,
+  PlayerState,
+  RepeatMode,
+  VideoDetails,
+  VideoState,
+  VideoType,
+} from "~shared/playerstatestore/types";
 import Service, { EventEmitterService } from "../service";
 import log from "electron-log";
 import { DependencyConstructor } from "~shared/types";
@@ -13,7 +23,7 @@ enum YTMVideoState {
   Playing = 1,
   Paused = 2,
   Buffering = 3,
-  VideoCued = 5
+  VideoCued = 5,
 }
 
 type YTMThumbnail = {
@@ -99,28 +109,38 @@ function mapYTMThumbnails(thumbnail: YTMThumbnail) {
   return {
     url: thumbnail.url,
     width: thumbnail.width,
-    height: thumbnail.height
+    height: thumbnail.height,
   };
 }
 
 function mapCounterpart(counterpart: YTMPlayerQueueItemCounterpart) {
   // Explicit mapping to keep a consistent API
   // If YouTube Music changes how this is presented internally then it's easier to update without breaking the API
-  return transformPlaylistPanelVideoRenderer(counterpart.counterpartRenderer.playlistPanelVideoRenderer);
+  return transformPlaylistPanelVideoRenderer(
+    counterpart.counterpartRenderer.playlistPanelVideoRenderer,
+  );
 }
 
 function transformPlaylistPanelVideoRenderer(
   playlistPanelVideoRenderer: YTMPlayerQueueItemVideoRenderer,
-  counterpart?: YTMPlayerQueueItemCounterpart[]
+  counterpart?: YTMPlayerQueueItemCounterpart[],
 ): PlayerQueueItem {
   return {
-    thumbnails: playlistPanelVideoRenderer.thumbnail ? playlistPanelVideoRenderer.thumbnail.thumbnails.map(mapYTMThumbnails) : [],
-    title: getYTMTextRun(playlistPanelVideoRenderer.title?.runs ?? [{ text: "" }]),
-    author: getYTMTextRun(playlistPanelVideoRenderer.shortBylineText?.runs ?? [{ text: "" }]),
-    duration: getYTMTextRun(playlistPanelVideoRenderer.lengthText?.runs ?? [{ text: "" }]),
+    thumbnails: playlistPanelVideoRenderer.thumbnail
+      ? playlistPanelVideoRenderer.thumbnail.thumbnails.map(mapYTMThumbnails)
+      : [],
+    title: getYTMTextRun(
+      playlistPanelVideoRenderer.title?.runs ?? [{ text: "" }],
+    ),
+    author: getYTMTextRun(
+      playlistPanelVideoRenderer.shortBylineText?.runs ?? [{ text: "" }],
+    ),
+    duration: getYTMTextRun(
+      playlistPanelVideoRenderer.lengthText?.runs ?? [{ text: "" }],
+    ),
     selected: playlistPanelVideoRenderer.selected,
     videoId: playlistPanelVideoRenderer.videoId,
-    counterparts: counterpart ? counterpart.map(mapCounterpart) : null
+    counterparts: counterpart ? counterpart.map(mapCounterpart) : null,
   };
 }
 
@@ -130,14 +150,19 @@ function mapYTMQueueItems(item: YTMPlayerQueueItem): PlayerQueueItem | null {
   if (item.playlistPanelVideoRenderer) {
     playlistPanelVideoRenderer = item.playlistPanelVideoRenderer;
   } else if (item.playlistPanelVideoWrapperRenderer) {
-    playlistPanelVideoRenderer = item.playlistPanelVideoWrapperRenderer.primaryRenderer.playlistPanelVideoRenderer;
+    playlistPanelVideoRenderer =
+      item.playlistPanelVideoWrapperRenderer.primaryRenderer
+        .playlistPanelVideoRenderer;
     counterpart = item.playlistPanelVideoWrapperRenderer.counterpart;
   }
 
   // This probably shouldn't happen but in the off chance it does we need to return nothing
   if (!playlistPanelVideoRenderer) return null;
 
-  return transformPlaylistPanelVideoRenderer(playlistPanelVideoRenderer, counterpart);
+  return transformPlaylistPanelVideoRenderer(
+    playlistPanelVideoRenderer,
+    counterpart,
+  );
 }
 
 // This may seem redundant but we do this in case YTM changes its own data to accomodate and prevent severe breaking of things
@@ -214,7 +239,8 @@ export type PlayerStateStoreEventMap = {
 };
 
 export default class PlayerStateStore extends EventEmitterService<PlayerStateStoreEventMap> {
-  public static override readonly dependencies: DependencyConstructor<Service>[] = [AppWindowManager, ProtectedAPIManager, StateManager];
+  public static override readonly dependencies: DependencyConstructor<Service>[] =
+    [AppWindowManager, ProtectedAPIManager, StateManager];
 
   private videoProgress = 0;
   private state: VideoState = -1;
@@ -226,20 +252,31 @@ export default class PlayerStateStore extends EventEmitterService<PlayerStateSto
   private adPlaying: boolean = false;
   private hasFullMetadata: boolean = false;
 
+  private lastMainTitle = "";
+  private lastMiniplayerTitle = "";
+
   private stateApi?: ProtectedAPI;
 
   public override onPreInitialized(): void {}
   public override onInitialized(): void {
-    this.stateApi = this.getDependency(ProtectedAPIManager).createOrGetAPI("PlayerState");
-    this.stateApi.on("updateVideoProgress", this.updateVideoProgress.bind(this));
+    this.stateApi =
+      this.getDependency(ProtectedAPIManager).createOrGetAPI("PlayerState");
+    this.stateApi.on(
+      "updateVideoProgress",
+      this.updateVideoProgress.bind(this),
+    );
     this.stateApi.on("updateVideoState", this.updateVideoState.bind(this));
     this.stateApi.on("updateVideoDetails", this.updateVideoDetails.bind(this));
     this.stateApi.on("updateFromStore", this.updateFromStore.bind(this));
-    
+
     this.stateApi.on("playerSignal", this.emitPlayerSignal.bind(this));
 
-    this.stateApi.on("playlistCreated", playlist => this.emit("playlist-created", playlist));
-    this.stateApi.on("playlistDeleted", playlistId => this.emit("playlist-deleted", playlistId));
+    this.stateApi.on("playlistCreated", (playlist) =>
+      this.emit("playlist-created", playlist),
+    );
+    this.stateApi.on("playlistDeleted", (playlistId) =>
+      this.emit("playlist-deleted", playlistId),
+    );
 
     log.info("PlayerStateStore initialized");
   }
@@ -256,7 +293,7 @@ export default class PlayerStateStore extends EventEmitterService<PlayerStateSto
       volume: this.volume,
       muted: this.muted,
       adPlaying: this.adPlaying,
-      hasFullMetadata: this.hasFullMetadata
+      hasFullMetadata: this.hasFullMetadata,
     };
   }
 
@@ -304,7 +341,7 @@ export default class PlayerStateStore extends EventEmitterService<PlayerStateSto
     playlistId: string,
     album: { id: string; text: string } | null,
     likeStatus: YTMLikeStatus,
-    hasFullMetadata: boolean
+    hasFullMetadata: boolean,
   ) {
     this.videoDetails = {
       author: videoDetails.author,
@@ -313,11 +350,13 @@ export default class PlayerStateStore extends EventEmitterService<PlayerStateSto
       album: album?.text ?? null,
       albumId: album?.id ?? null,
       likeStatus: transformLikeStatus(likeStatus),
-      thumbnails: videoDetails.thumbnail ? videoDetails.thumbnail.thumbnails.map(mapYTMThumbnails) : [], // There are cases where the thumbnails simply don't exist on the videoDetails but can be found via other means. Podcasts notably can do this
+      thumbnails: videoDetails.thumbnail
+        ? videoDetails.thumbnail.thumbnails.map(mapYTMThumbnails)
+        : [], // There are cases where the thumbnails simply don't exist on the videoDetails but can be found via other means. Podcasts notably can do this
       durationSeconds: parseInt(videoDetails.lengthSeconds),
       id: videoDetails.videoId,
       videoType: transformVideoType(videoDetails.musicVideoType),
-      isLive: !!videoDetails.isLive
+      isLive: !!videoDetails.isLive,
     };
     this.playlistId = playlistId;
     this.hasFullMetadata = hasFullMetadata;
@@ -330,10 +369,14 @@ export default class PlayerStateStore extends EventEmitterService<PlayerStateSto
     likeStatus: YTMLikeStatus | null,
     volume: number | null,
     muted: boolean | null,
-    adPlaying: boolean | null
+    adPlaying: boolean | null,
   ) {
-    const queueItems = queueState ? queueState.items?.map(mapYTMQueueItems) : [];
-    const automixItems = queueState ? queueState.automixItems?.map(mapYTMQueueItems) : [];
+    const queueItems = queueState
+      ? queueState.items?.map(mapYTMQueueItems)
+      : [];
+    const automixItems = queueState
+      ? queueState.automixItems?.map(mapYTMQueueItems)
+      : [];
     this.queue = queueState
       ? {
           // automixItems comes from an autoplay queue that isn't pushed yet to the main queue. A radio will never have automixItems (weird YTM distinction from autoplay vs radio)
@@ -345,14 +388,16 @@ export default class PlayerStateStore extends EventEmitterService<PlayerStateSto
           items: queueItems,
           repeatMode: transformRepeatMode(queueState.repeatMode),
           // YTM has a native selectedItemIndex property but that isn't updated correctly so we calculate it ourselves
-          selectedItemIndex: queueItems.findIndex(item => {
+          selectedItemIndex: queueItems.findIndex((item) => {
             return item?.selected;
           }),
-          shuffleEnabled: queueState.shuffleEnabled
+          shuffleEnabled: queueState.shuffleEnabled,
         }
       : null;
     if (this.videoDetails) {
-      this.videoDetails.likeStatus = transformLikeStatus(likeStatus ?? "INDIFFERENT");
+      this.videoDetails.likeStatus = transformLikeStatus(
+        likeStatus ?? "INDIFFERENT",
+      );
     }
     this.adPlaying = adPlaying === true;
     this.muted = muted === true;
@@ -363,7 +408,7 @@ export default class PlayerStateStore extends EventEmitterService<PlayerStateSto
 
   public emitPlayerSignal(signal: "NEW_PLAYBACK") {
     if (signal === "NEW_PLAYBACK") {
-      this.emit("player-signal", PlayerSignal.NewPlayback)
+      this.emit("player-signal", PlayerSignal.NewPlayback);
     }
   }
 
@@ -372,25 +417,38 @@ export default class PlayerStateStore extends EventEmitterService<PlayerStateSto
 
     const windowManager = this.getDependency(AppWindowManager);
     if (windowManager.hasWindow("Miniplayer")) {
-      windowManager.getWindow("Miniplayer").ipcBroadcast("playerStateStore:stateChanged", state);
+      windowManager
+        .getWindow("Miniplayer")
+        .ipcBroadcast("playerStateStore:stateChanged", state);
     }
 
-    if (state.hasFullMetadata && state.videoDetails) {
-      if (windowManager.hasWindow("Main"))
-        windowManager.getWindow("Main").setTitle(`${state.videoDetails.title} - ${state.videoDetails.author} | YTMDesktop`);
-      if (windowManager.hasWindow("Miniplayer"))
-        windowManager.getWindow("Miniplayer").setTitle(`${state.videoDetails.title} - ${state.videoDetails.author} | YTMDesktop - Miniplayer`);
-    } else {
-      if (windowManager.hasWindow("Main")) windowManager.getWindow("Main").setTitle(`YTMDesktop`);
-      if (windowManager.hasWindow("Miniplayer")) windowManager.getWindow("Miniplayer").setTitle("YTMDesktop - Miniplayer");
+    const mainTitle =
+      state.hasFullMetadata && state.videoDetails
+        ? `${state.videoDetails.title} - ${state.videoDetails.author} | YTMDesktop`
+        : "YTMDesktop";
+    const miniplayerTitle =
+      state.hasFullMetadata && state.videoDetails
+        ? `${state.videoDetails.title} - ${state.videoDetails.author} | YTMDesktop - Miniplayer`
+        : "YTMDesktop - Miniplayer";
+
+    if (mainTitle !== this.lastMainTitle && windowManager.hasWindow("Main")) {
+      this.lastMainTitle = mainTitle;
+      windowManager.getWindow("Main").setTitle(mainTitle);
+    }
+    if (
+      miniplayerTitle !== this.lastMiniplayerTitle &&
+      windowManager.hasWindow("Miniplayer")
+    ) {
+      this.lastMiniplayerTitle = miniplayerTitle;
+      windowManager.getWindow("Miniplayer").setTitle(miniplayerTitle);
     }
 
     const stateManager = this.getDependency(StateManager);
     stateManager.updateState({
       lastVideoId: state.videoDetails?.id ?? "",
-      lastPlaylistId: state.playlistId ?? ""
+      lastPlaylistId: state.playlistId ?? "",
     });
 
-    this.emit("state-changed", this.getState());
+    this.emit("state-changed", state);
   }
 }
