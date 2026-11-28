@@ -150,6 +150,40 @@ integrationManager.runHook(IntegrationManagerHook.AppBeforeReady);
 
 let tray: Tray;
 let trayContextMenu;
+let isQuitting = false;
+let isFlushingBeforeQuit = false;
+
+function getSafeWindowBounds(
+  bounds: Electron.Rectangle | null,
+): Partial<Electron.Rectangle> {
+  if (!bounds) return {};
+
+  const displays = screen.getAllDisplays();
+  const isVisibleOnAnyDisplay = displays.some((display) => {
+    const area = display.workArea;
+    const overlapX = Math.max(
+      0,
+      Math.min(bounds.x + bounds.width, area.x + area.width) -
+        Math.max(bounds.x, area.x),
+    );
+    const overlapY = Math.max(
+      0,
+      Math.min(bounds.y + bounds.height, area.y + area.height) -
+        Math.max(bounds.y, area.y),
+    );
+    return overlapX >= 40 && overlapY >= 40;
+  });
+
+  if (isVisibleOnAnyDisplay) {
+    return bounds;
+  }
+
+  return {
+    width: bounds.width,
+    height: bounds.height,
+  };
+}
+
 app.on("ready", async () => {
   log.info("Application ready");
 
@@ -272,8 +306,11 @@ app.on("ready", async () => {
   //#endregion
 
   //#region Main Window
-  const scaleFactor = screen.getPrimaryDisplay().scaleFactor;
-  const windowBounds = configStore.get("state.windowBounds");
+  const scaleFactor =
+    process.platform === "darwin" ? 1 : screen.getPrimaryDisplay().scaleFactor;
+  const windowBounds = getSafeWindowBounds(
+    configStore.get("state.windowBounds"),
+  );
 
   const mainView = new AppView({
     name: "Main",
@@ -322,21 +359,25 @@ app.on("ready", async () => {
       ? "ytmd-app://titlebar"
       : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/titlebar/index.html",
     electronOptions: {
-      width: windowBounds?.width ?? 1280 / scaleFactor,
-      height: windowBounds?.height ?? 720 / scaleFactor,
-      x: windowBounds?.x,
-      y: windowBounds?.y,
+      width: windowBounds.width ?? Math.round(1280 / scaleFactor),
+      height: windowBounds.height ?? Math.round(720 / scaleFactor),
+      x: windowBounds.x,
+      y: windowBounds.y,
       minWidth: 156,
       minHeight: 180,
       frame: false,
       show: false,
       icon: getIconPath("ytmd.png"),
       titleBarStyle: "hidden",
-      titleBarOverlay: {
-        color: "#000000",
-        symbolColor: "#BBBBBB",
-        height: 36,
-      },
+      ...(process.platform === "darwin"
+        ? { trafficLightPosition: { x: 12, y: 11 } }
+        : {
+            titleBarOverlay: {
+              color: "#000000",
+              symbolColor: "#BBBBBB",
+              height: 36,
+            },
+          }),
       webPreferences: {
         sandbox: true,
         contextIsolation: true,
@@ -372,6 +413,34 @@ app.on("ready", async () => {
       windowMaximized: false,
     });
   });
+  mainWindow.on("electronwindow-enter-full-screen", () => {
+    mainView.setAutoResize({
+      offsetHeight: {
+        anchor: "Top",
+        pixels: 0,
+      },
+    });
+    ytmViewManager.getView()?.setAutoResize({
+      offsetHeight: {
+        anchor: "Top",
+        pixels: 0,
+      },
+    });
+  });
+  mainWindow.on("electronwindow-leave-full-screen", () => {
+    mainView.setAutoResize({
+      offsetHeight: {
+        anchor: "Bottom",
+        pixels: 36,
+      },
+    });
+    ytmViewManager.getView()?.setAutoResize({
+      offsetHeight: {
+        anchor: "Bottom",
+        pixels: 36,
+      },
+    });
+  });
   // This event is not called if the app is quitting
   // Do not put critical clean up code here
   mainWindow.on("electronwindow-close", (event) => {
@@ -382,13 +451,17 @@ app.on("ready", async () => {
       windowMaximized: mainWindow._getElectronWindow().isMaximized(),
     });
 
-    if (configStore.get("general.hideToTrayOnClose")) {
+    if (
+      !isQuitting &&
+      (process.platform === "darwin" ||
+        configStore.get("general.hideToTrayOnClose"))
+    ) {
       event.preventDefault();
       mainWindow.hide();
     }
   });
 
-  mainWindow.ipcOn("window:openSettings", () => {
+  function openSettingsWindow() {
     if (windowManager.hasWindow("Settings")) {
       windowManager.getWindow("Settings").showAndFocus();
       return;
@@ -416,11 +489,15 @@ app.on("ready", async () => {
         parent: mainWindow._getElectronWindow(),
         modal: process.platform !== "darwin",
         titleBarStyle: "hidden",
-        titleBarOverlay: {
-          color: "#000000",
-          symbolColor: "#BBBBBB",
-          height: 36,
-        },
+        ...(process.platform === "darwin"
+          ? { trafficLightPosition: { x: 12, y: 11 } }
+          : {
+              titleBarOverlay: {
+                color: "#000000",
+                symbolColor: "#BBBBBB",
+                height: 36,
+              },
+            }),
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
@@ -446,7 +523,9 @@ app.on("ready", async () => {
         action: "deny",
       };
     });
-  });
+  }
+
+  mainWindow.ipcOn("window:openSettings", openSettingsWindow);
 
   mainWindow.ipcOn("window:openMiniplayer", () => {
     if (windowManager.hasWindow("Miniplayer")) {
@@ -454,8 +533,19 @@ app.on("ready", async () => {
       return;
     }
 
-    const scaleFactor = screen.getPrimaryDisplay().scaleFactor;
-    const windowBounds = configStore.get("state.miniplayerWindowBounds");
+    const scaleFactor =
+      process.platform === "darwin"
+        ? 1
+        : screen.getPrimaryDisplay().scaleFactor;
+    const windowBounds = getSafeWindowBounds(
+      configStore.get("state.miniplayerWindowBounds"),
+    );
+    const defaultMiniplayerWidth =
+      process.platform === "darwin" ? 480 : Math.round(600 / scaleFactor);
+    const defaultMiniplayerHeight =
+      process.platform === "darwin" ? 320 : Math.round(400 / scaleFactor);
+    const miniplayerWidth = windowBounds.width ?? defaultMiniplayerWidth;
+    const miniplayerHeight = windowBounds.height ?? defaultMiniplayerHeight;
 
     const mainWindowBounds = mainWindow._getElectronWindow().getBounds();
     const miniplayerWindow = windowManager.createWindow("Browser", {
@@ -466,16 +556,22 @@ app.on("ready", async () => {
         ? "ytmd-app://miniplayer"
         : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/miniplayer/index.html",
       electronOptions: {
-        width: windowBounds?.width ?? 600 / scaleFactor,
-        height: windowBounds?.height ?? 400 / scaleFactor,
+        width: miniplayerWidth,
+        height: miniplayerHeight,
         minWidth: 240,
         minHeight: 240,
         x:
-          windowBounds?.x ??
-          Math.round(mainWindowBounds.x + (mainWindowBounds.width / 2 - 400)),
+          windowBounds.x ??
+          Math.round(
+            mainWindowBounds.x +
+              (mainWindowBounds.width / 2 - miniplayerWidth / 2),
+          ),
         y:
-          windowBounds?.y ??
-          Math.round(mainWindowBounds.y + (mainWindowBounds.height / 2 - 300)),
+          windowBounds.y ??
+          Math.round(
+            mainWindowBounds.y +
+              (mainWindowBounds.height / 2 - miniplayerHeight / 2),
+          ),
         minimizable: false,
         maximizable: false,
         frame: false,
@@ -496,7 +592,14 @@ app.on("ready", async () => {
       },
     });
     // On mac and windows `pop-up-menu` will keep the miniplayer above the dock or taskbar
-    miniplayerWindow._getElectronWindow().setAlwaysOnTop(true, "pop-up-menu");
+    const nativeMiniplayer = miniplayerWindow._getElectronWindow();
+    nativeMiniplayer.setAlwaysOnTop(true, "pop-up-menu");
+    if (process.platform === "darwin") {
+      nativeMiniplayer.setWindowButtonVisibility(false);
+      nativeMiniplayer.setVisibleOnAllWorkspaces(true, {
+        visibleOnFullScreen: true,
+      });
+    }
     miniplayerWindow.on("electronwindow-will-resize", () => {
       const playerState = playerStateStore.getState();
       if (playerState.videoDetails?.videoType === VideoType.MusicVideo) {
@@ -584,17 +687,10 @@ app.on("ready", async () => {
     tray.setImage(getTrayIconPath());
   }
 
-  function buildTrayContextMenu() {
-    const locale = getCurrentLocale();
-    return Menu.buildFromTemplate([
-      {
-        label: "YTMDesktop",
-        type: "normal",
-        enabled: false,
-      },
-      {
-        type: "separator",
-      },
+  function buildMediaControlMenuItems(
+    locale: ReturnType<typeof getCurrentLocale>,
+  ): MenuItemConstructorOptions[] {
+    return [
       {
         label: t(locale, "tray.showHide"),
         type: "normal",
@@ -642,6 +738,21 @@ app.on("ready", async () => {
           remoteControlApi.postMessage("execute", "next");
         },
       },
+    ];
+  }
+
+  function buildTrayContextMenu() {
+    const locale = getCurrentLocale();
+    return Menu.buildFromTemplate([
+      {
+        label: "YTMDesktop",
+        type: "normal",
+        enabled: false,
+      },
+      {
+        type: "separator",
+      },
+      ...buildMediaControlMenuItems(locale),
       {
         type: "separator",
       },
@@ -660,14 +771,122 @@ app.on("ready", async () => {
     tray.setContextMenu(trayContextMenu);
   }
 
+  function updateDockMenu() {
+    if (process.platform !== "darwin") return;
+    const locale = getCurrentLocale();
+    app.dock?.setMenu(
+      Menu.buildFromTemplate(buildMediaControlMenuItems(locale)),
+    );
+  }
+
+  function updateDarwinApplicationMenu() {
+    if (process.platform !== "darwin") return;
+
+    const locale = getCurrentLocale();
+    const devToolsEnabled =
+      !app.isPackaged || configStore.get("developer.enableDevTools");
+    const appMenuTemplate: MenuItemConstructorOptions[] = [
+      {
+        label: "YTMDesktop",
+        submenu: [
+          { role: "about" },
+          { type: "separator" },
+          {
+            label: t(locale, "menu.settings"),
+            accelerator: "CmdOrCtrl+,",
+            click: openSettingsWindow,
+          },
+          { type: "separator" },
+          { role: "services" },
+          { type: "separator" },
+          { role: "hide" },
+          { role: "hideOthers" },
+          { role: "unhide" },
+          { type: "separator" },
+          { role: "quit" },
+        ],
+      },
+      { role: "editMenu" },
+      {
+        label: t(locale, "menu.view"),
+        submenu: [
+          {
+            label: t(locale, "menu.reload"),
+            accelerator: "CmdOrCtrl+R",
+            click: () => {
+              ytmViewManager.getView()?.webContents?.reload();
+            },
+          },
+          { type: "separator" },
+          {
+            label: t(locale, "menu.zoomIn"),
+            accelerator: "CmdOrCtrl+Plus",
+            click: () => {
+              const currentZoom = configStore.get("appearance.zoom") ?? 100;
+              configStore.set(
+                "appearance.zoom",
+                Math.min(300, currentZoom + 10),
+              );
+            },
+          },
+          {
+            label: t(locale, "menu.zoomOut"),
+            accelerator: "CmdOrCtrl+-",
+            click: () => {
+              const currentZoom = configStore.get("appearance.zoom") ?? 100;
+              configStore.set(
+                "appearance.zoom",
+                Math.max(30, currentZoom - 10),
+              );
+            },
+          },
+          {
+            label: t(locale, "menu.resetZoom"),
+            accelerator: "CmdOrCtrl+0",
+            click: () => {
+              configStore.set("appearance.zoom", 100);
+            },
+          },
+          { type: "separator" },
+          {
+            label: t(locale, "menu.toggleFullScreen"),
+            role: "togglefullscreen",
+          },
+          ...(devToolsEnabled
+            ? ([
+                { type: "separator" },
+                {
+                  label: t(locale, "menu.toggleDevTools"),
+                  accelerator: "Alt+Cmd+I",
+                  click: () => {
+                    ytmViewManager.getView()?.webContents?.toggleDevTools();
+                  },
+                },
+              ] satisfies MenuItemConstructorOptions[])
+            : []),
+        ],
+      },
+      {
+        label: t(locale, "menu.window"),
+        role: "windowMenu",
+      },
+    ];
+    Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate));
+  }
+
   tray = new Tray(getTrayIconPath());
   tray.setToolTip("YTMDesktop");
   updateTrayContextMenu();
-  tray.on("click", () => {
-    mainWindow.showAndFocus();
-  });
+  updateDockMenu();
+  updateDarwinApplicationMenu();
 
-  nativeTheme.on("updated", setTrayIcon);
+  if (process.platform !== "darwin") {
+    tray.on("click", () => {
+      mainWindow.showAndFocus();
+    });
+    nativeTheme.on("updated", setTrayIcon);
+  }
+
   configStore.onDidChange("appearance", (newAppearance, oldAppearance) => {
     if (newAppearance?.trayIconStyle !== oldAppearance?.trayIconStyle) {
       setTrayIcon();
@@ -676,6 +895,13 @@ app.on("ready", async () => {
   configStore.onDidChange("general", (newGeneral, oldGeneral) => {
     if (newGeneral?.language !== oldGeneral?.language) {
       updateTrayContextMenu();
+      updateDockMenu();
+      updateDarwinApplicationMenu();
+    }
+  });
+  configStore.onDidChange("developer", (newDeveloper, oldDeveloper) => {
+    if (newDeveloper?.enableDevTools !== oldDeveloper?.enableDevTools) {
+      updateDarwinApplicationMenu();
     }
   });
 
@@ -777,11 +1003,15 @@ app.on("ready", async () => {
         parent: mainWindow._getElectronWindow(),
         modal: process.platform !== "darwin",
         titleBarStyle: "hidden",
-        titleBarOverlay: {
-          color: "#000000",
-          symbolColor: "#BBBBBB",
-          height: 36,
-        },
+        ...(process.platform === "darwin"
+          ? { trafficLightPosition: { x: 12, y: 11 } }
+          : {
+              titleBarOverlay: {
+                color: "#000000",
+                symbolColor: "#BBBBBB",
+                height: 36,
+              },
+            }),
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
@@ -840,6 +1070,23 @@ app.on("ready", async () => {
   }
 });
 
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
+});
+
+app.on("activate", () => {
+  if (!serviceHost.initialized) return;
+
+  const windowManager = serviceHost.getService(AppWindowManager);
+  if (windowManager.hasWindow("Miniplayer")) {
+    windowManager.getWindow("Miniplayer").showAndFocus();
+  } else if (windowManager.hasWindow("Main")) {
+    windowManager.getWindow("Main").showAndFocus();
+  }
+});
+
 app.on("open-url", (_, url) => {
   if (serviceHost.initialized)
     serviceHost.getService(ProtocolManager).handleYTMDProtocol(url);
@@ -848,15 +1095,50 @@ app.on("open-url", (_, url) => {
 // @ts-expect-error powerMonitor doesn't have the correct type here
 powerMonitor.on("shutdown", (event: Electron.Event) => {
   event.preventDefault();
-  const stateManager = serviceHost.getService(StateManager);
-  stateManager.forceWrite();
+  isQuitting = true;
+  if (serviceHost.initialized) {
+    const stateManager = serviceHost.getService(StateManager);
+    stateManager.forceWrite();
+  }
   app.quit();
 });
-app.on("before-quit", () => {
+app.on("before-quit", (event) => {
+  isQuitting = true;
+
+  if (!isFlushingBeforeQuit) {
+    event.preventDefault();
+    isFlushingBeforeQuit = true;
+    log.debug("Application going to quit, flushing state and session");
+
+    const flushPromise = (async () => {
+      if (serviceHost.initialized) {
+        const stateManager = serviceHost.getService(StateManager);
+        const ytmViewManager = serviceHost.getService(YTMViewManager);
+        stateManager.forceWrite();
+        await ytmViewManager.flushSession();
+      }
+    })();
+
+    const timeoutPromise = new Promise<void>((resolve) =>
+      setTimeout(resolve, 2000),
+    );
+
+    Promise.race([flushPromise, timeoutPromise]).finally(() => {
+      if (serviceHost.initialized) {
+        const windowManager = serviceHost.getService(AppWindowManager);
+        windowManager.forceWindowClosures();
+      }
+      app.quit();
+    });
+    return;
+  }
+
   log.debug("Application going to quit");
 
-  const windowManager = serviceHost.getService(AppWindowManager);
-  windowManager.forceWindowClosures();
+  if (serviceHost.initialized) {
+    const windowManager = serviceHost.getService(AppWindowManager);
+    windowManager.forceWindowClosures();
+  }
 });
 app.on("quit", () => {
   log.debug("Application quit");

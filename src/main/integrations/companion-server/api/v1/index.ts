@@ -1,6 +1,12 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import { FastifyPluginCallback, FastifyPluginOptions } from "fastify";
-import { createAuthTokenAsync, getIsTemporaryAuthCodeValidAndRemove, getTemporaryAuthCode, isAuthValidAsync, isAuthValidMiddlewareAsync } from "../../api-shared/auth";
+import {
+  createAuthTokenAsync,
+  getIsTemporaryAuthCodeValidAndRemove,
+  getTemporaryAuthCode,
+  isAuthValidAsync,
+  isAuthValidMiddlewareAsync,
+} from "../../api-shared/auth";
 import fastifyRateLimit from "@fastify/rate-limit";
 import crypto from "crypto";
 import {
@@ -9,7 +15,7 @@ import {
   APIV1RequestCodeBody,
   APIV1RequestCodeBodyType,
   APIV1RequestTokenBody,
-  APIV1RequestTokenBodyType
+  APIV1RequestTokenBodyType,
 } from "../../api-shared/schemas";
 import {
   AuthorizationDeniedError,
@@ -24,7 +30,7 @@ import {
   InvalidVolumeError,
   UnauthenticatedError,
   YouTubeMusicTimeOutError,
-  InvalidQueueAddRequestError
+  InvalidQueueAddRequestError,
 } from "../../api-shared/errors";
 import path from "node:path";
 import Service from "../../../../services/service";
@@ -55,9 +61,9 @@ export const transformPlayerState = (state: PlayerState) => {
             isInfinite: state.queue.isInfinite,
             repeatMode: state.queue.repeatMode,
             selectedItemIndex: state.queue.selectedItemIndex,
-            shuffleEnabled: state.queue.shuffleEnabled
+            shuffleEnabled: state.queue.shuffleEnabled,
           }
-        : null
+        : null,
     },
     video: state.videoDetails
       ? {
@@ -74,7 +80,7 @@ export const transformPlayerState = (state: PlayerState) => {
           videoType: state.videoDetails.videoType,
           // API Users: In YTM the initial player response for a song may not contain filled out metadata is fetched via another requests. This indicates that is complete.
           //            For context you can refer to YTM playing a song but the player bar not displaying the information for the song yet. This is that behavior.
-          metadataFilled: state.hasFullMetadata
+          metadataFilled: state.hasFullMetadata,
         }
       : null,
     // API Users:
@@ -84,7 +90,7 @@ export const transformPlayerState = (state: PlayerState) => {
     // - If you add an album/playlist to queue once those songs start playing then playlistId will be the id of that album/playlist
     // - Play Next for individual songs have a null playlistId when reached in a queue. Does not apply for Play Next to an entire album/playlist.
     // In summary, this property doesn't reliably tell you this video belongs to the specified playlistId. Do not treat it as such. Use it as a state if something may be playing from a known playlistId
-    playlistId: state.playlistId
+    playlistId: state.playlistId,
   };
 };
 
@@ -99,11 +105,14 @@ type Playlist = {
 
 const authorizationWindows: BrowserWindow[] = [];
 
-const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> = async (fastify, options) => {
+const CompanionServerAPIv1: FastifyPluginCallback<
+  CompanionServerAPIv1Options
+> = async (fastify, options) => {
   const sendCommand = (commandRequest: APIV1CommandRequestBodyType) => {
     const playerStateStore = options.getService(PlayerStateStore);
     const protectedApiManager = options.getService(ProtectedAPIManager);
-    const remoteControlApi = protectedApiManager.createOrGetAPI("RemoteControl");
+    const remoteControlApi =
+      protectedApiManager.createOrGetAPI("RemoteControl");
 
     switch (commandRequest.command) {
       case "playPause": {
@@ -155,7 +164,12 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
       case "seekTo": {
         const position = commandRequest.data;
         const videoDetails = playerStateStore.getState().videoDetails;
-        if (videoDetails && (isNaN(position) || position < 0 || position > videoDetails.durationSeconds)) {
+        if (
+          videoDetails &&
+          (isNaN(position) ||
+            position < 0 ||
+            position > videoDetails.durationSeconds)
+        ) {
           throw new InvalidPositionError(position);
         }
         remoteControlApi.postMessage("execute", "seekTo", position);
@@ -171,8 +185,8 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
         remoteControlApi.postMessage("execute", "navigate", {
           watchEndpoint: {
             videoId: videoId,
-            playlistId: playlistId
-          }
+            playlistId: playlistId,
+          },
         });
         break;
       }
@@ -218,7 +232,12 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
         const index = commandRequest.data;
         const state = playerStateStore.getState();
 
-        if (state.queue && (isNaN(index) || index > state.queue.items.length + state.queue.automixItems.length - 1)) {
+        if (
+          state.queue &&
+          (isNaN(index) ||
+            index >
+              state.queue.items.length + state.queue.automixItems.length - 1)
+        ) {
           throw new InvalidQueueIndexError(index);
         }
 
@@ -254,7 +273,7 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
         remoteControlApi.postMessage("execute", "queueAdd", {
           videoId: videoId,
           playlistId: playlistId,
-          index
+          index,
         });
         break;
       }
@@ -263,7 +282,10 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
         const index = commandRequest.data;
         const state = playerStateStore.getState();
 
-        if (state.queue && (isNaN(index) || index > state.queue.items.length - 1)) {
+        if (
+          state.queue &&
+          (isNaN(index) || index > state.queue.items.length - 1)
+        ) {
           throw new InvalidQueueIndexError(index);
         }
 
@@ -276,17 +298,23 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
         const toIndex = commandRequest.data.toIndex;
         const state = playerStateStore.getState();
 
-        if (state.queue && (isNaN(fromIndex) || fromIndex > state.queue.items.length - 1)) {
+        if (
+          state.queue &&
+          (isNaN(fromIndex) || fromIndex > state.queue.items.length - 1)
+        ) {
           throw new InvalidQueueIndexError(fromIndex);
         }
 
-        if (state.queue && (isNaN(toIndex) || toIndex > state.queue.items.length - 1)) {
+        if (
+          state.queue &&
+          (isNaN(toIndex) || toIndex > state.queue.items.length - 1)
+        ) {
           throw new InvalidQueueIndexError(toIndex);
         }
 
         remoteControlApi.postMessage("execute", "queueMove", {
           fromIndex,
-          toIndex
+          toIndex,
         });
         break;
       }
@@ -296,7 +324,7 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
   await fastify.register(fastifyRateLimit, {
     global: true,
     max: 100,
-    timeWindow: 1000 * 60
+    timeWindow: 1000 * 60,
   });
 
   fastify.post<{ Body: APIV1RequestCodeBodyType }>(
@@ -305,31 +333,36 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
       config: {
         rateLimit: {
           max: 5,
-          timeWindow: 1000 * 60
-        }
+          timeWindow: 1000 * 60,
+        },
       },
       schema: {
-        body: APIV1RequestCodeBody
-      }
+        body: APIV1RequestCodeBody,
+      },
     },
     async (request, response) => {
       const memoryStore = options.getService(MemoryStore<MemoryStoreSchema>);
-      const companionServerAuthWindowEnabled = memoryStore.get("companionServerAuthWindowEnabled") ?? false;
+      const companionServerAuthWindowEnabled =
+        memoryStore.get("companionServerAuthWindowEnabled") ?? false;
 
       // API Users: The user has companion server authorization disabled, show a feedback error accordingly
       if (!companionServerAuthWindowEnabled) {
         throw new AuthorizationDisabledError();
       }
 
-      const code = await getTemporaryAuthCode(request.body.appId, request.body.appVersion, request.body.appName);
+      const code = await getTemporaryAuthCode(
+        request.body.appId,
+        request.body.appVersion,
+        request.body.appName,
+      );
       if (code) {
         response.send({
-          code
+          code,
         });
       } else {
         throw new AuthorizationTimeOutError();
       }
-    }
+    },
   );
 
   fastify.post<{ Body: APIV1RequestTokenBodyType }>(
@@ -338,16 +371,17 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
       config: {
         rateLimit: {
           max: 5,
-          timeWindow: 1000 * 60
-        }
+          timeWindow: 1000 * 60,
+        },
       },
       schema: {
-        body: APIV1RequestTokenBody
-      }
+        body: APIV1RequestTokenBody,
+      },
     },
     async (request, response) => {
       const memoryStore = options.getService(MemoryStore<MemoryStoreSchema>);
-      const companionServerAuthWindowEnabled = memoryStore.get("companionServerAuthWindowEnabled") ?? false;
+      const companionServerAuthWindowEnabled =
+        memoryStore.get("companionServerAuthWindowEnabled") ?? false;
 
       // There's too many authorization windows open and we have to reject this request for now (this is unlikely to occur but this prevents malicious use of spamming auth windows)
       // API Users: Show a friendly feedback that too many applications are trying to authorize at the same time
@@ -361,7 +395,10 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
       }
 
       // API Users: Make sure you /requestcode above
-      const authData = getIsTemporaryAuthCodeValidAndRemove(request.body.appId, request.body.code);
+      const authData = getIsTemporaryAuthCodeValidAndRemove(
+        request.body.appId,
+        request.body.code,
+      );
       if (!authData) {
         throw new AuthorizationInvalidError();
       }
@@ -379,32 +416,43 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
         resizable: false,
         frame: false,
         titleBarStyle: "hidden",
-        titleBarOverlay: {
-          color: "#000000",
-          symbolColor: "#BBBBBB",
-          height: 36
-        },
+        ...(process.platform === "darwin"
+          ? { trafficLightPosition: { x: 12, y: 11 } }
+          : {
+              titleBarOverlay: {
+                color: "#000000",
+                symbolColor: "#BBBBBB",
+                height: 36,
+              },
+            }),
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
-          preload: path.join(__dirname, `../preload/windows/authorize-companion/preload.cjs`),
-          additionalArguments: [requestId, authData.appName, request.body.code]
-        }
+          preload: path.join(
+            __dirname,
+            `../preload/windows/authorize-companion/preload.cjs`,
+          ),
+          additionalArguments: [requestId, authData.appName, request.body.code],
+        },
       });
       authorizationWindow.loadURL(
-        app.isPackaged ? "ytmd-app://authorize-companion" : ALL_WINDOWS_VITE_DEV_SERVER_URL + "/windows/authorize-companion/index.html"
+        app.isPackaged
+          ? "ytmd-app://authorize-companion"
+          : ALL_WINDOWS_VITE_DEV_SERVER_URL +
+              "/windows/authorize-companion/index.html",
       );
       authorizationWindow.show();
       authorizationWindow.flashFrame(true);
 
       authorizationWindow.webContents.setWindowOpenHandler(() => {
         return {
-          action: "deny"
+          action: "deny",
         };
       });
 
-      authorizationWindow.webContents.on("will-navigate", event => {
-        if (!app.isPackaged) if (event.url.startsWith("http://localhost")) return;
+      authorizationWindow.webContents.on("will-navigate", (event) => {
+        if (!app.isPackaged)
+          if (event.url.startsWith("http://localhost")) return;
 
         event.preventDefault();
       });
@@ -415,14 +463,17 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
         // Open the DevTools.
         if (!app.isPackaged) {
           authorizationWindow.webContents.openDevTools({
-            mode: "detach"
+            mode: "detach",
           });
         }
 
         let promiseResolve: (value: boolean | PromiseLike<boolean>) => void;
         let promiseInterval: string | number | NodeJS.Timeout;
 
-        const resultListener = (event: Electron.IpcMainEvent, authorized: boolean) => {
+        const resultListener = (
+          event: Electron.IpcMainEvent,
+          authorized: boolean,
+        ) => {
           if (event.sender !== authorizationWindow.webContents) return;
 
           clearInterval(promiseInterval);
@@ -437,7 +488,7 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
         };
 
         const startTime = Date.now();
-        const authorized = await new Promise<boolean>(resolve => {
+        const authorized = await new Promise<boolean>((resolve) => {
           promiseResolve = resolve;
           promiseInterval = setInterval(() => {
             if (request.socket.destroyed) {
@@ -451,7 +502,10 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
             }
           }, 250);
 
-          ipcMain.once(`companionAuthorization:result:${requestId}`, resultListener);
+          ipcMain.once(
+            `companionAuthorization:result:${requestId}`,
+            resultListener,
+          );
           ipcMain.once(`companionWindow:close:${requestId}`, closeListener);
           authorizationWindow.once("closed", () => {
             authorizationWindowClosed = true;
@@ -463,14 +517,25 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
           authorizationWindow.removeAllListeners();
           authorizationWindow.close();
         }
-        ipcMain.removeListener(`companionAuthorization:result:${requestId}`, resultListener);
-        ipcMain.removeListener(`companionWindow:close:${requestId}`, closeListener);
+        ipcMain.removeListener(
+          `companionAuthorization:result:${requestId}`,
+          resultListener,
+        );
+        ipcMain.removeListener(
+          `companionWindow:close:${requestId}`,
+          closeListener,
+        );
 
         if (authorized) {
-          const token = await createAuthTokenAsync(options.getService(ConfigStore), authData.appId, authData.appVersion, authData.appName);
+          const token = await createAuthTokenAsync(
+            options.getService(ConfigStore),
+            authData.appId,
+            authData.appVersion,
+            authData.appName,
+          );
 
           response.send({
-            token
+            token,
           });
           memoryStore.set("companionServerAuthWindowEnabled", false);
         } else {
@@ -482,7 +547,7 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
           authorizationWindows.splice(index, 1);
         }
       }
-    }
+    },
   );
 
   fastify.get(
@@ -495,24 +560,31 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
           hook: "preHandler",
           max: 1,
           timeWindow: 1000 * 30,
-          keyGenerator: request => {
+          keyGenerator: (request) => {
             return request.authId || request.ip;
-          }
-        }
+          },
+        },
       },
       preHandler: async (request, response) => {
-        return await isAuthValidMiddlewareAsync(options.getService(ConfigStore), request, response);
-      }
+        return await isAuthValidMiddlewareAsync(
+          options.getService(ConfigStore),
+          request,
+          response,
+        );
+      },
     },
     async (request, response) => {
-      const remoteControlApi = options.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
+      const remoteControlApi = options
+        .getService(ProtectedAPIManager)
+        .createOrGetAPI("RemoteControl");
       try {
-        const getPlaylistsRes = await remoteControlApi.invokeMessage("getPlaylists");
+        const getPlaylistsRes =
+          await remoteControlApi.invokeMessage("getPlaylists");
         response.send(getPlaylistsRes[0]);
       } catch {
         throw new YouTubeMusicTimeOutError();
       }
-    }
+    },
   );
 
   fastify.get(
@@ -524,19 +596,23 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
           hook: "preHandler",
           max: 1,
           timeWindow: 1000 * 5,
-          keyGenerator: request => {
+          keyGenerator: (request) => {
             return request.authId || request.ip;
-          }
-        }
+          },
+        },
       },
       preHandler: async (request, response) => {
-        return await isAuthValidMiddlewareAsync(options.getService(ConfigStore), request, response);
-      }
+        return await isAuthValidMiddlewareAsync(
+          options.getService(ConfigStore),
+          request,
+          response,
+        );
+      },
     },
     (request, response) => {
       const playerStateStore = options.getService(PlayerStateStore);
       response.send(transformPlayerState(playerStateStore.getState()));
-    }
+    },
   );
 
   fastify.post<{ Body: APIV1CommandRequestBodyType }>(
@@ -547,29 +623,36 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
           hook: "preHandler",
           max: 2,
           timeWindow: 1000 * 1,
-          keyGenerator: request => {
+          keyGenerator: (request) => {
             return request.authId || request.ip;
-          }
-        }
+          },
+        },
       },
       schema: {
-        body: APIV1CommandRequestBody
+        body: APIV1CommandRequestBody,
       },
       preHandler: async (request, response) => {
-        return await isAuthValidMiddlewareAsync(options.getService(ConfigStore), request, response);
-      }
+        return await isAuthValidMiddlewareAsync(
+          options.getService(ConfigStore),
+          request,
+          response,
+        );
+      },
     },
     (request, response) => {
       sendCommand(request.body);
       response.code(204).send();
-    }
+    },
   );
 
   const playerStateStore = options.getService(PlayerStateStore);
 
   fastify.io.of("/api/v1/realtime").use(async (socket, next) => {
     const token = socket.handshake.auth.token;
-    const [validSession, tokenId] = await isAuthValidAsync(options.getService(ConfigStore), token);
+    const [validSession, tokenId] = await isAuthValidAsync(
+      options.getService(ConfigStore),
+      token,
+    );
     if (validSession) {
       socket.data.tokenId = tokenId;
       next();
@@ -585,7 +668,9 @@ const CompanionServerAPIv1: FastifyPluginCallback<CompanionServerAPIv1Options> =
   });*/
 
   const stateStoreListener = (state: PlayerState) => {
-    fastify.io.of("/api/v1/realtime").emit("state-update", transformPlayerState(state));
+    fastify.io
+      .of("/api/v1/realtime")
+      .emit("state-update", transformPlayerState(state));
   };
   playerStateStore.on("state-changed", stateStoreListener);
 

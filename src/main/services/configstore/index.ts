@@ -56,7 +56,7 @@ export default class ConfigStore extends Service {
           companionServerCORSWildcardEnabled: true,
           discordPresenceEnabled: false,
           lastFMEnabled: false,
-          enhancedMediaServiceEnabled: true,
+          enhancedMediaServiceEnabled: process.platform !== "darwin",
         },
         shortcuts: {
           playPause: "",
@@ -125,7 +125,10 @@ export default class ConfigStore extends Service {
           }
 
           if (!store.has("integrations.enhancedMediaServiceEnabled")) {
-            store.set("integrations.enhancedMediaServiceEnabled", true);
+            store.set(
+              "integrations.enhancedMediaServiceEnabled",
+              process.platform !== "darwin",
+            );
           }
 
           if (!store.has("state.miniplayerWindowBounds")) {
@@ -242,9 +245,13 @@ export default class ConfigStore extends Service {
       (process.platform === "win32" || process.platform === "darwin") &&
       newState.general.startOnBoot !== oldState?.general.startOnBoot
     ) {
-      app.setLoginItemSettings({
-        openAtLogin: newState.general.startOnBoot,
-      });
+      try {
+        app.setLoginItemSettings({
+          openAtLogin: newState.general.startOnBoot,
+        });
+      } catch (err) {
+        log.warn("Failed to update login item settings", err);
+      }
     }
   }
 }

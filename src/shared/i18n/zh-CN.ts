@@ -181,4 +181,14 @@ export const zhCN: I18nDictionary = {
   "dialogs.hookErrorIntro":
     "YTMDesktop 的部分功能可能无法正常使用。\n\n这通常意味着出现了 Bug，建议在 GitHub 上提交问题反馈。",
   "dialogs.changelogFailed": "# 获取更新日志失败",
+
+  "menu.settings": "设置...",
+  "menu.view": "视图",
+  "menu.reload": "重新加载 YouTube Music",
+  "menu.zoomIn": "放大",
+  "menu.zoomOut": "缩小",
+  "menu.resetZoom": "重置缩放",
+  "menu.toggleFullScreen": "进入/退出全屏",
+  "menu.toggleDevTools": "切换开发者工具",
+  "menu.window": "窗口",
 };

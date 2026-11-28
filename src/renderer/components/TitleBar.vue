@@ -36,6 +36,7 @@ const closeWindow = window.ytmd.closeWindow;
 const openSettingsWindow = window.ytmd.openSettingsWindow;
 const navigateToDefault = window.ytmd.ytmViewNavigateDefault;
 
+const isDarwin = Boolean(window.ytmd.isDarwin);
 const wcoVisible = ref(window.navigator.windowControlsOverlay.visible);
 const windowMaximized = ref(false);
 const windowFullscreen = ref(false);
@@ -77,7 +78,10 @@ if (props.isMainWindow) {
 </script>
 
 <template>
-  <div v-if="!windowFullscreen" class="titlebar">
+  <div
+    v-if="!windowFullscreen"
+    :class="['titlebar', { 'is-darwin': isDarwin }]"
+  >
     <div class="left">
       <div class="title">
         <span v-if="icon" class="icon material-symbols-outlined">{{
@@ -129,7 +133,7 @@ if (props.isMainWindow) {
           <span class="material-symbols-outlined">settings</span>
         </button>
       </div>
-      <div v-if="!wcoVisible" class="windows-action-buttons">
+      <div v-if="!wcoVisible && !isDarwin" class="windows-action-buttons">
         <button
           v-if="hasMinimizeButton"
           class="action-button window-minimize"
@@ -178,6 +182,13 @@ if (props.isMainWindow) {
   align-items: center;
   justify-content: space-between;
   position: relative;
+}
+
+.titlebar.is-darwin {
+  left: 0;
+  width: 100%;
+  padding-left: 78px;
+  box-sizing: border-box;
 }
 
 .titlebar .left,

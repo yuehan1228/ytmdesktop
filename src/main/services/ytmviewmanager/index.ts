@@ -38,6 +38,9 @@ function urlIsGoogleAccountsDomain(url: URL): boolean {
 function isPreventedNavOrRedirect(url: URL): boolean {
   return (
     url.hostname !== "consent.youtube.com" &&
+    url.hostname !== "consent.google.com" &&
+    url.hostname !== "gds.google.com" &&
+    url.hostname !== "ogs.google.com" &&
     url.hostname !== "accounts.youtube.com" &&
     url.hostname !== "music.youtube.com" &&
     !(
@@ -80,6 +83,7 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
   private hooksReady = false;
   private hookError: Error | null = null;
   private setupCompletionFlags = 0;
+  private cookieFlushTimer: NodeJS.Timeout | null = null;
 
   private _initialized = false;
   public get initialized() {
@@ -106,6 +110,10 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
     log.info("YTMViewManager initialized");
   }
 
+  private getYtmPartition(): string {
+    return app.isPackaged ? "persist:ytmview" : "persist:ytmview-dev";
+  }
+
   public override onPostInitialized() {
     const configStore = this.getDependency(ConfigStore);
     configStore.onDidChange("appearance", (newState) => {
@@ -113,21 +121,40 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
         this.ytmView?.webContents?.setZoomFactor(newState.zoom / 100);
     });
 
-    //#region Permission handlers
-    session
-      .fromPartition("persist:ytmview")
-      .setPermissionCheckHandler((webContents, permission) => {
-        if (webContents == this.ytmView?.webContents) {
-          if (permission === "fullscreen") {
-            return true;
-          }
-        }
+    const ytmSession = session.fromPartition(this.getYtmPartition());
 
-        return false;
-      });
-    session
-      .fromPartition("persist:ytmview")
-      .setPermissionRequestHandler((webContents, permission, callback) => {
+    const rawUA = ytmSession.getUserAgent();
+    const cleanedUA = rawUA
+      .replace(/\s*Electron\/\S+/g, "")
+      .replace(/\s*youtube-music-desktop-app\/\S+/g, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    if (cleanedUA && cleanedUA !== rawUA) {
+      ytmSession.setUserAgent(cleanedUA);
+    }
+
+    ytmSession.cookies.on("changed", () => {
+      if (this.cookieFlushTimer) clearTimeout(this.cookieFlushTimer);
+      this.cookieFlushTimer = setTimeout(() => {
+        this.cookieFlushTimer = null;
+        ytmSession.cookies.flushStore().catch((err) => {
+          log.warn("Failed to flush YTM cookies", err);
+        });
+      }, 1500);
+    });
+
+    //#region Permission handlers
+    ytmSession.setPermissionCheckHandler((webContents, permission) => {
+      if (webContents == this.ytmView?.webContents) {
+        if (permission === "fullscreen") {
+          return true;
+        }
+      }
+
+      return false;
+    });
+    ytmSession.setPermissionRequestHandler(
+      (webContents, permission, callback) => {
         if (webContents == this.ytmView?.webContents) {
           if (permission === "fullscreen") {
             return callback(true);
@@ -135,11 +162,34 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
         }
 
         return callback(false);
-      });
+      },
+    );
     //#endregion
   }
 
-  public override onTerminated() {}
+  public override onTerminated() {
+    if (this.cookieFlushTimer) {
+      clearTimeout(this.cookieFlushTimer);
+      this.cookieFlushTimer = null;
+    }
+  }
+
+  public async flushSession(): Promise<void> {
+    if (this.cookieFlushTimer) {
+      clearTimeout(this.cookieFlushTimer);
+      this.cookieFlushTimer = null;
+    }
+
+    const ytmSession = session.fromPartition(this.getYtmPartition());
+    try {
+      await Promise.allSettled([
+        ytmSession.cookies.flushStore(),
+        Promise.resolve(ytmSession.flushStorageData()),
+      ]);
+    } catch (err) {
+      log.warn("Failed to flush YTM session", err);
+    }
+  }
 
   public isInitialized() {
     return this.initialized;
@@ -184,7 +234,8 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
-          partition: app.isPackaged ? "persist:ytmview" : "persist:ytmview-dev",
+          backgroundThrottling: false,
+          partition: this.getYtmPartition(),
           preload: path.join(
             __dirname,
             `../preload/windows/ytmview/preload.cjs`,

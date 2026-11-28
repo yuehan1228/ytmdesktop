@@ -59,8 +59,14 @@ function isDisallowedKey(key: string) {
   );
 }
 
+const isDarwin =
+  Boolean(window.ytmd?.isDarwin) ||
+  navigator.platform.toUpperCase().includes("MAC");
+
 function validateKey(event: KeyboardEvent) {
   if (event.key === " ") return "Space";
+  if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3);
+  if (/^Digit[0-9]$/.test(event.code)) return event.code.slice(5);
   if (event.code === "NumpadEnter") return "Enter";
   if (event.code === "NumpadAdd") return "NumAdd";
   if (event.code === "NumpadSubtract") return "NumSub";
@@ -102,8 +108,13 @@ function keybindInputKeyDown(event: KeyboardEvent) {
     return;
   }
 
-  if (event.metaKey) newKeybind += "Meta+";
-  if (event.ctrlKey) newKeybind += "CmdOrCtrl+";
+  if (isDarwin) {
+    if (event.metaKey) newKeybind += "Command+";
+    if (event.ctrlKey) newKeybind += "Control+";
+  } else {
+    if (event.metaKey) newKeybind += "Meta+";
+    if (event.ctrlKey) newKeybind += "CmdOrCtrl+";
+  }
   if (event.altKey) newKeybind += "Alt+";
   if (event.shiftKey) newKeybind += "Shift+";
 

@@ -3,7 +3,12 @@ import PlayerStateStore from "../../services/playerstatestore";
 import type { MediaPlayer } from "xosms";
 import Integration from "../integration";
 import ConfigStore from "../../services/configstore";
-import { PlayerState, RepeatMode, Thumbnail, VideoState } from "~shared/playerstatestore/types";
+import {
+  PlayerState,
+  RepeatMode,
+  Thumbnail,
+  VideoState,
+} from "~shared/playerstatestore/types";
 import ProtectedAPIManager from "../../services/protectedapimanager";
 import os from "node:os";
 
@@ -23,7 +28,8 @@ function getHighestResThumbnail(thumbnails: Thumbnail[]) {
 
 export default class EnhancedMediaService extends Integration {
   public name = "EnhancedMediaService";
-  public storeEnableProperty: Integration["storeEnableProperty"] = "integrations.enhancedMediaServiceEnabled";
+  public storeEnableProperty: Integration["storeEnableProperty"] =
+    "integrations.enhancedMediaServiceEnabled";
   public override disableFlags = ["disable_enhanced_media_service"];
 
   private stateCallback: ((event: PlayerState) => void) | null = null;
@@ -50,8 +56,9 @@ export default class EnhancedMediaService extends Integration {
       const { MediaPlayer } = await import("xosms");
       this.mediaPlayer = new MediaPlayer("ytmdesktop", "YTMDesktop");
 
-      this.mediaPlayer.setButtonPressedCallback(button => {
-        const remoteControlApi = this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
+      this.mediaPlayer.setButtonPressedCallback((button) => {
+        const remoteControlApi =
+          this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
         switch (button) {
           case "playpause":
             remoteControlApi.postMessage("execute", "playPause");
@@ -73,28 +80,36 @@ export default class EnhancedMediaService extends Integration {
             break;
         }
       });
-      this.mediaPlayer.setPositionChangedCallback(position => {
-        const remoteControlApi = this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
+      this.mediaPlayer.setPositionChangedCallback((position) => {
+        const remoteControlApi =
+          this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
         const playerStateStore = this.getService(PlayerStateStore);
         const videoDetails = playerStateStore.getState().videoDetails;
-        if (videoDetails && (position >= 0 && position <= videoDetails.durationSeconds)) remoteControlApi.postMessage("execute", "seekTo", position);
+        if (
+          videoDetails &&
+          position >= 0 &&
+          position <= videoDetails.durationSeconds
+        )
+          remoteControlApi.postMessage("execute", "seekTo", position);
       });
-      this.mediaPlayer.setPositionSeekedCallback(seek => {
-        const remoteControlApi = this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
+      this.mediaPlayer.setPositionSeekedCallback((seek) => {
+        const remoteControlApi =
+          this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
         const playerStateStore = this.getService(PlayerStateStore);
         let newProgress = playerStateStore.getState().videoProgress + seek;
         if (newProgress <= 0) newProgress = 0;
 
         // Behavior aligns with MPRIS documentation
         const videoDetails = playerStateStore.getState().videoDetails;
-        if (videoDetails && (newProgress > videoDetails.durationSeconds)) {
+        if (videoDetails && newProgress > videoDetails.durationSeconds) {
           remoteControlApi.postMessage("execute", "next");
         } else {
           remoteControlApi.postMessage("execute", "seekTo", newProgress);
         }
       });
-      this.mediaPlayer.setLoopChangedCallback(loop => {
-        const remoteControlApi = this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
+      this.mediaPlayer.setLoopChangedCallback((loop) => {
+        const remoteControlApi =
+          this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
         switch (loop) {
           case "none":
             remoteControlApi.postMessage("execute", "repeatMode", "NONE");
@@ -108,11 +123,13 @@ export default class EnhancedMediaService extends Integration {
         }
       });
       this.mediaPlayer.setShuffleChangedCallback(() => {
-        const remoteControlApi = this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
+        const remoteControlApi =
+          this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
         remoteControlApi.postMessage("execute", "shuffle");
       });
-      this.mediaPlayer.setVolumeChangedCallback(volume => {
-        const remoteControlApi = this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
+      this.mediaPlayer.setVolumeChangedCallback((volume) => {
+        const remoteControlApi =
+          this.getService(ProtectedAPIManager).createOrGetAPI("RemoteControl");
         let newVolume = volume;
         if (os.platform() === "linux") {
           newVolume = newVolume * 100;
@@ -155,11 +172,15 @@ export default class EnhancedMediaService extends Integration {
       if (state.trackState !== this.lastTrackState) {
         this.lastTrackState = state.trackState;
 
-        if (state.trackState === VideoState.Playing) this.mediaPlayer.playbackStatus = "playing";
-        if (state.trackState === VideoState.Paused) this.mediaPlayer.playbackStatus = "paused";
+        if (state.trackState === VideoState.Playing)
+          this.mediaPlayer.playbackStatus = "playing";
+        if (state.trackState === VideoState.Paused)
+          this.mediaPlayer.playbackStatus = "paused";
         // No buffering indicator for the media service so we'll indicate it's paused which will keep some controllers happy as well and allow certain functionality to work
-        if (state.trackState === VideoState.Buffering) this.mediaPlayer.playbackStatus = "paused";
-        if (state.trackState === VideoState.Unknown) this.mediaPlayer.playbackStatus = "stopped";
+        if (state.trackState === VideoState.Buffering)
+          this.mediaPlayer.playbackStatus = "paused";
+        if (state.trackState === VideoState.Unknown)
+          this.mediaPlayer.playbackStatus = "stopped";
 
         needUpdate = true;
       }
@@ -169,24 +190,39 @@ export default class EnhancedMediaService extends Integration {
         this.lastThumbnail = thumbnail;
 
         const { MediaPlayerThumbnail } = await import("xosms");
-        this.mediaPlayer.thumbnail = await MediaPlayerThumbnail.create("uri", thumbnail);
+        this.mediaPlayer.thumbnail = await MediaPlayerThumbnail.create(
+          "uri",
+          thumbnail,
+        );
 
         needUpdate = true;
       }
 
       if (state.videoDetails.album !== this.lastVideoDetailsAlbum) {
         this.lastVideoDetailsAlbum = state.videoDetails.album;
-        if (state.videoDetails.album !== null && state.videoDetails.album !== undefined) {
+        if (
+          state.videoDetails.album !== null &&
+          state.videoDetails.album !== undefined
+        ) {
           this.mediaPlayer.albumTitle = state.videoDetails.album;
 
           needUpdate = true;
         }
       }
 
-      if (state.videoDetails.durationSeconds !== this.lastDurationSeconds || state.videoProgress !== this.lastVideoProgress) {
+      if (
+        state.videoDetails.durationSeconds !== this.lastDurationSeconds ||
+        state.videoProgress !== this.lastVideoProgress
+      ) {
         this.lastVideoProgress = state.videoProgress;
         this.lastDurationSeconds = state.videoDetails.durationSeconds;
-        this.mediaPlayer.setTimeline(state.videoDetails.durationSeconds, Math.max(0, Math.min(state.videoProgress, state.videoDetails.durationSeconds)));
+        this.mediaPlayer.setTimeline(
+          state.videoDetails.durationSeconds,
+          Math.max(
+            0,
+            Math.min(state.videoProgress, state.videoDetails.durationSeconds),
+          ),
+        );
       }
 
       if (state.volume !== this.lastVolume) {
@@ -200,14 +236,17 @@ export default class EnhancedMediaService extends Integration {
         needUpdate = true;
       }
 
-      if (state.queue && (state.queue.shuffleEnabled !== this.lastShuffleEnabled)) {
+      if (
+        state.queue &&
+        state.queue.shuffleEnabled !== this.lastShuffleEnabled
+      ) {
         this.lastShuffleEnabled = state.queue.shuffleEnabled;
         this.mediaPlayer.shuffle = state.queue.shuffleEnabled;
 
         needUpdate = true;
       }
 
-      if (state.queue && (state.queue.repeatMode !== this.lastRepeatMode)) {
+      if (state.queue && state.queue.repeatMode !== this.lastRepeatMode) {
         this.lastRepeatMode = state.queue.repeatMode;
         switch (state.queue.repeatMode) {
           case RepeatMode.None:
@@ -236,17 +275,25 @@ export default class EnhancedMediaService extends Integration {
   }
 
   public onSetup() {
-    if (this.getService(ConfigStore).get("integrations.enhancedMediaServiceEnabled")) {
+    if (process.platform === "darwin") return;
+
+    if (
+      this.getService(ConfigStore).get(
+        "integrations.enhancedMediaServiceEnabled",
+      )
+    ) {
       app.commandLine.appendSwitch("disable-features", "MediaSessionService");
     }
   }
 
   public async onEnabled(): Promise<void> {
+    if (process.platform === "darwin") return;
+
     await this.maybeCreateMediaPlayer();
 
     this.mediaPlayer?.activate();
     //this.mediaPlayer.mediaType = MediaPlayerMediaType.Music;
-    this.stateCallback = event => {
+    this.stateCallback = (event) => {
       this.playerStateChanged(event);
     };
 
@@ -255,6 +302,8 @@ export default class EnhancedMediaService extends Integration {
   }
 
   public onDisabled(): void {
+    if (process.platform === "darwin") return;
+
     this.mediaPlayer?.deactivate();
     if (this.stateCallback) {
       const playerStateStore = this.getService(PlayerStateStore);

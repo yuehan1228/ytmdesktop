@@ -24,6 +24,8 @@ export type AppWindowEventMap = {
   "electronwindow-move": [];
   "electronwindow-maximize": [];
   "electronwindow-unmaximize": [];
+  "electronwindow-enter-full-screen": [];
+  "electronwindow-leave-full-screen": [];
   // This event is not called when the app is quitting
   "electronwindow-close": [Electron.Event];
 };
@@ -553,6 +555,12 @@ export class AppWindow<
     this.electronWindow?.on("unmaximize", () => {
       this.emit("electronwindow-unmaximize");
     });
+    this.electronWindow?.on("enter-full-screen", () => {
+      this.emit("electronwindow-enter-full-screen");
+    });
+    this.electronWindow?.on("leave-full-screen", () => {
+      this.emit("electronwindow-leave-full-screen");
+    });
     //#endregion
 
     if (this.windowType === "Browser") {
@@ -576,6 +584,11 @@ export class AppWindow<
             alwaysOnTop,
             alwaysOnTop ? "pop-up-menu" : "normal",
           );
+          if (process.platform === "darwin") {
+            this.electronWindow?.setVisibleOnAllWorkspaces(alwaysOnTop, {
+              visibleOnFullScreen: alwaysOnTop,
+            });
+          }
         },
       );
       browserWindow.webContents.ipc.on("windowControls:requestState", () => {

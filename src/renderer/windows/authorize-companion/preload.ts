@@ -11,6 +11,7 @@ const code = process.argv[process.argv.length - 1];
 
 contextBridge.exposeInMainWorld("ytmd", {
   i18n: createI18nBridge(),
+  isDarwin: process.platform === "darwin",
   sendResult: (result: boolean) =>
     ipcRenderer.send(`companionAuthorization:result:${requestId}`, result),
   getAppName: async () => appName,

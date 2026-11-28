@@ -1,4 +1,4 @@
-# YouTube Music Desktop App (中文增强 & Linux 流畅优化版)
+# YouTube Music Desktop App (中文增强 & Linux / macOS 优化版)
 
 ![YouTube Music Desktop App](.github/images/readme_main_app.png)
 
@@ -6,7 +6,7 @@
 [![GitHub release][release-img]][release-url]
 [![Download][download-img]][download-url]
 
-本仓库基于开源项目 [ytmdesktop/ytmdesktop](https://github.com/ytmdesktop/ytmdesktop) `v2.1.0` 进行二次开发，重点解决**中英文界面统一与语言切换**、**Ubuntu / Linux 流畅度优化**以及 **Linux 桌面图标与打包细节问题**。
+本仓库基于开源项目 [ytmdesktop/ytmdesktop](https://github.com/ytmdesktop/ytmdesktop) `v2.1.0` 进行二次开发，重点解决**中英文界面统一与语言切换**、**Ubuntu / Linux 流畅度优化**、**Linux 桌面图标与打包细节问题**，以及 **macOS 登录态持久化、原生媒体控制与桌面体验优化**。
 
 ---
 
@@ -36,9 +36,43 @@
   - 修复 `WatchDog` 日志 URL 脱敏类型判断与事件注销、`Last.fm` 事件监听泄漏及多处 TypeScript 类型问题；
   - 修复非 Windows/macOS 下无意义调用 `setLoginItemSettings` 的问题。
 
+### 4. macOS 专项优化与登录态持久化
+- **修复每次退出需重新登录的问题**：
+  - 针对未购买 Apple Developer ID 签名的 macOS 构建关闭 `EnableCookieEncryption` 熔丝，并补充 `appBundleId` (`app.ytmdesktop.ytmdesktop`)，避免因 ad-hoc 签名变更导致 Keychain ACL 拒绝解密磁盘 Cookie；
+  - 统一 `persist:ytmview` / `persist:ytmview-dev` 会话分区并清洗 User-Agent 中的 `Electron/` 与应用标识；
+  - 放行 `consent.google.com`、`gds.google.com`、`ogs.google.com` 登录重定向域名；
+  - 监听 Cookie 变更做 1500ms 防抖落盘，并在应用 `before-quit` 退出前主动调用 `flushStore()` 与 `flushStorageData()`。
+- **恢复 macOS 原生媒体控制**：
+  - 在 macOS 上禁用不兼容的 `EnhancedMediaService`（`xosms`）及 `--disable-features=MediaSessionService` 启动参数，保留 Chromium 原生 macOS 控制中心 Now Playing、键盘媒体键与 AirPods 播放控制，同时为 YTM 视图禁用后台节流 (`backgroundThrottling: false`)。
+- **原生窗口生命周期、Dock 与菜单栏**：
+  - 点击主窗口关闭按钮或 `Cmd+W`（非退出时）默认隐藏到后台保持播放，支持 `window-all-closed` 驻留与点击 Dock 图标激活恢复（`activate`）；
+  - 修复 macOS 菜单栏 `Tray` 点击事件与右键菜单弹出的冲突，新增 Dock 右键播放控制菜单与完整的 macOS 原生顶部菜单栏（含 `Settings... Cmd+,`、`Reload Cmd+R`、`Zoom Cmd++/-/0`、`Toggle Full Screen Ctrl+Cmd+F` 等）。
+- **界面、全屏与快捷键修复**：
+  - 修正 macOS Retina 屏下初次启动窗口被 `scaleFactor` 误缩小一半及多显示器拔出后离屏的问题；
+  - 为各窗口设置 `trafficLightPosition` 与标题栏左侧留白，隐藏 macOS 下冗余的右侧 Windows 控制按钮；
+  - 透传全屏状态并消除 macOS 原生全屏时顶部的 36px 黑条；
+  - 优化 Miniplayer：隐藏左上角红绿灯并启用跨桌面空间与全屏应用悬浮；
+  - 修复 macOS 全局快捷键录入：`Command+`/`Control+` 映射及 `Option+字母` 产生特殊字符导致注册失败的问题。
+
 ---
 
-## ⬇️ 下载与安装（Ubuntu / Debian）
+## ⬇️ 下载与安装
+
+### macOS (Apple Silicon / arm64)
+
+可前往本仓库 [Releases 页面](https://github.com/yuehan1228/ytmdesktop/releases) 下载 `YouTube-Music-Desktop-App-2.1.0-arm64.dmg`：
+
+1. 双击打开 `.dmg` 镜像，将 `YouTube Music Desktop App.app` 拖入右侧 `Applications` 文件夹。
+2. 由于本地开源构建未使用付费 Apple 开发者证书签名，首次打开若遇到“已损坏”或“无法验证开发者”提示，可在终端执行以下命令移除隔离属性后打开：
+   ```sh
+   xattr -cr "/Applications/YouTube Music Desktop App.app"
+   ```
+3. 如果是从旧版（开启过 Cookie 加密）升级而来且仍有旧 Cookie 无法读取的情况，请退出应用后清理一次旧 Cookie 文件并重新登录即可长期保持登录态：
+   ```sh
+   rm -f "$HOME/Library/Application Support/YouTube Music Desktop App/Partitions/ytmview/Cookies"*
+   ```
+
+### Ubuntu / Debian
 
 可前往本仓库 [Releases 页面](https://github.com/yuehan1228/ytmdesktop/releases) 下载最新构建的 `.deb` 安装包（`youtube-music-desktop-app_2.1.0_amd64.deb`）。
 
@@ -86,6 +120,20 @@ pnpm exec electron-forge make --targets=deb
 ```
 
 构建完成后，`.deb` 安装包位于 `out/make/deb/x64/` 目录下；如需构建全部配置平台目标可运行 `pnpm make`（在 Linux 上需额外安装 `rpm` / `rpm-build`）。
+
+### 构建 macOS `.dmg` 安装包
+
+在 macOS 上可使用 Electron Forge 打包 `.app`，再通过 `hdiutil` 生成压缩 `.dmg`：
+
+```sh
+pnpm package
+mkdir -p out/dmg-staging out/make
+ditto "out/YouTube Music Desktop App-darwin-arm64/YouTube Music Desktop App.app" "out/dmg-staging/YouTube Music Desktop App.app"
+xattr -cr "out/dmg-staging/YouTube Music Desktop App.app"
+ln -s /Applications out/dmg-staging/Applications
+hdiutil create -volname "YouTube Music Desktop App" -srcfolder out/dmg-staging -ov -format UDZO -imagekey zlib-level=9 out/make/YouTube-Music-Desktop-App-2.1.0-arm64.dmg
+rm -rf out/dmg-staging
+```
 
 ---
 

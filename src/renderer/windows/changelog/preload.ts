@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld("ytmd", {
     ),
   requestWindowState: () => ipcRenderer.send("windowControls:requestState"),
 
+  isDarwin: process.platform === "darwin",
+
   store: {
     set: (key: string, value: unknown) => store.set(key, value),
     get: async (key: keyof StoreSchema) => await store.get(key),

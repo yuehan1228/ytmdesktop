@@ -1,16 +1,17 @@
-import type { ForgeConfig } from '@electron-forge/shared-types';
-import { MakerSquirrel } from '@electron-forge/maker-squirrel';
-import { MakerZIP } from '@electron-forge/maker-zip';
-import { MakerDeb } from '@electron-forge/maker-deb';
-import { MakerRpm } from '@electron-forge/maker-rpm';
-import { VitePlugin } from '@electron-forge/plugin-vite';
-import { FusesPlugin } from '@electron-forge/plugin-fuses';
-import { FuseV1Options, FuseVersion } from '@electron/fuses';
+import type { ForgeConfig } from "@electron-forge/shared-types";
+import { MakerSquirrel } from "@electron-forge/maker-squirrel";
+import { MakerZIP } from "@electron-forge/maker-zip";
+import { MakerDeb } from "@electron-forge/maker-deb";
+import { MakerRpm } from "@electron-forge/maker-rpm";
+import { VitePlugin } from "@electron-forge/plugin-vite";
+import { FusesPlugin } from "@electron-forge/plugin-fuses";
+import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import fs from "node:fs/promises";
 import path from "node:path";
 
 const config: ForgeConfig = {
   packagerConfig: {
+    appBundleId: "app.ytmdesktop.ytmdesktop",
     executableName: "youtube-music-desktop-app",
     icon: "src/assets/icons/ytmd",
     extraResource: [
@@ -29,24 +30,24 @@ const config: ForgeConfig = {
     protocols: [
       {
         name: "YTMDesktop",
-        schemes: ["ytmd"]
-      }
+        schemes: ["ytmd"],
+      },
     ],
     appCategoryType: "public.app-category.music",
-    asar: true
+    asar: true,
   },
   rebuildConfig: {},
   makers: [
     new MakerSquirrel({
-      iconUrl: `https://raw.githubusercontent.com/ytmdesktop/ytmdesktop/137c4e5c175c8c125cbcca9a5312611f80cd3bd9/src/assets/icons/ytmd.ico`
+      iconUrl: `https://raw.githubusercontent.com/ytmdesktop/ytmdesktop/137c4e5c175c8c125cbcca9a5312611f80cd3bd9/src/assets/icons/ytmd.ico`,
     }),
-    new MakerZIP({}, ['darwin']),
+    new MakerZIP({}, ["darwin"]),
     new MakerRpm({
       options: {
         categories: ["AudioVideo", "Audio"],
         mimeType: ["x-scheme-handler/ytmd"],
-        icon: "src/assets/icons/ytmd.png"
-      }
+        icon: "src/assets/icons/ytmd.png",
+      },
     }),
     new MakerDeb({
       options: {
@@ -54,8 +55,8 @@ const config: ForgeConfig = {
         mimeType: ["x-scheme-handler/ytmd"],
         section: "sound",
         icon: "src/assets/icons/ytmd.png",
-        desktopTemplate: "config/linux/desktop.ejs"
-      }
+        desktopTemplate: "config/linux/desktop.ejs",
+      },
     }),
   ],
   publishers: [
@@ -64,10 +65,10 @@ const config: ForgeConfig = {
       config: {
         repository: {
           owner: process.env.YTMD_UPDATE_FEED_OWNER,
-          name: process.env.YTMD_UPDATE_FEED_REPOSITORY
-        }
-      }
-    }
+          name: process.env.YTMD_UPDATE_FEED_REPOSITORY,
+        },
+      },
+    },
   ],
   plugins: [
     new VitePlugin({
@@ -80,43 +81,43 @@ const config: ForgeConfig = {
         {
           entry: "src/renderer/windows/main/preload.ts",
           config: "config/vite/preload/main_window.ts",
-          target: "preload"
+          target: "preload",
         },
         {
           entry: "src/renderer/windows/settings/preload.ts",
           config: "config/vite/preload/settings_window.ts",
-          target: "preload"
+          target: "preload",
         },
         {
           entry: "src/renderer/windows/authorize-companion/preload.ts",
           config: "config/vite/preload/authorize_companion_window.ts",
-          target: "preload"
+          target: "preload",
         },
         {
           entry: "src/renderer/windows/titlebar/preload.ts",
           config: "config/vite/preload/titlebar_window.ts",
-          target: "preload"
+          target: "preload",
         },
         {
           entry: "src/renderer/windows/updater/preload.ts",
           config: "config/vite/preload/updater_window.ts",
-          target: "preload"
+          target: "preload",
         },
         {
           entry: "src/renderer/windows/miniplayer/preload.ts",
           config: "config/vite/preload/miniplayer_window.ts",
-          target: "preload"
+          target: "preload",
         },
         {
           entry: "src/renderer/windows/changelog/preload.ts",
           config: "config/vite/preload/changelog_window.ts",
-          target: "preload"
+          target: "preload",
         },
         {
           entry: "src/renderer/ytmview/preload.ts",
           config: "config/vite/preload/ytmview.ts",
-          target: "preload"
-        }
+          target: "preload",
+        },
       ],
       renderer: [
         {
@@ -129,45 +130,60 @@ const config: ForgeConfig = {
       version: FuseVersion.V1,
       strictlyRequireAllFuses: true,
       [FuseV1Options.RunAsNode]: false,
-      [FuseV1Options.EnableCookieEncryption]: true,
+      [FuseV1Options.EnableCookieEncryption]: process.platform !== "darwin",
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
       [FuseV1Options.OnlyLoadAppFromAsar]: true,
       [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
       [FuseV1Options.WasmTrapHandlers]: true,
-      [FuseV1Options.LoadBrowserProcessSpecificV8Snapshot]: false
+      [FuseV1Options.LoadBrowserProcessSpecificV8Snapshot]: false,
     }),
   ],
   hooks: {
-    async packageAfterCopy(_config, buildPath, _electronVersion, platform, arch) {
+    async packageAfterCopy(
+      _config,
+      buildPath,
+      _electronVersion,
+      platform,
+      arch,
+    ) {
+      if (platform === "darwin") return;
+
       const srcRoot = path.join(__dirname, "node_modules");
       const destRoot = path.join(buildPath, "node_modules");
-      
+
       const xosmsPlatformSuffix = (() => {
         switch (platform) {
           case "linux":
-            return "-gnu"
+            return "-gnu";
           case "win32":
-            return "-msvc"
+            return "-msvc";
           default:
-            return ""
+            return "";
         }
-      })()
-      const pkgs = ["xosms", `@xosms/xosms-${platform}-${arch}${xosmsPlatformSuffix}`];
+      })();
+      const pkgs = [
+        "xosms",
+        `@xosms/xosms-${platform}-${arch}${xosmsPlatformSuffix}`,
+      ];
 
       await Promise.all(
-        pkgs.map(async pkg => {
+        pkgs.map(async (pkg) => {
           const src = path.join(srcRoot, pkg);
           const dest = path.join(destRoot, pkg);
 
-          if ((await fs.stat(src)).isDirectory()) {
-            await fs.cp(src, dest, { dereference: true, recursive: true });
+          try {
+            if ((await fs.stat(src)).isDirectory()) {
+              await fs.cp(src, dest, { dereference: true, recursive: true });
+            }
+          } catch {
+            /* Optional native package may not be present for all targets */
           }
-        })
-      )
-    }
-  }
+        }),
+      );
+    },
+  },
 };
 
 export default config;

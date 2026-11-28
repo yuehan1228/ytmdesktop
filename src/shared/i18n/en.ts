@@ -186,6 +186,16 @@ export const en = {
   "dialogs.hookErrorIntro":
     "Features from YTMDesktop may not be present or function correctly\n\nThis usually means there's a bug and a bug report should be filed on the GitHub",
   "dialogs.changelogFailed": "# Failed to retrieve changelog",
+
+  "menu.settings": "Settings...",
+  "menu.view": "View",
+  "menu.reload": "Reload YouTube Music",
+  "menu.zoomIn": "Zoom In",
+  "menu.zoomOut": "Zoom Out",
+  "menu.resetZoom": "Reset Zoom",
+  "menu.toggleFullScreen": "Toggle Full Screen",
+  "menu.toggleDevTools": "Toggle Developer Tools",
+  "menu.window": "Window",
 } as const;
 
 export type I18nKey = keyof typeof en;

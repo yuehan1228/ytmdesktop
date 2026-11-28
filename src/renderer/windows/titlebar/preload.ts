@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld("ytmd", {
     ),
   requestWindowState: () => ipcRenderer.send("windowControls:requestState"),
 
+  isDarwin: process.platform === "darwin",
   isMainWindow: process.argv.includes("is-main-window"),
 
   openSettingsWindow: () => ipcRenderer.send("window:openSettings"),
