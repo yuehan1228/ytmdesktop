@@ -6,7 +6,7 @@
 [![GitHub release][release-img]][release-url]
 [![Download][download-img]][download-url]
 
-本仓库基于开源项目 [ytmdesktop/ytmdesktop](https://github.com/ytmdesktop/ytmdesktop) `v2.1.0` 进行二次开发，重点解决**中英文界面统一与语言切换**、**Ubuntu / Linux 流畅度优化**、**Linux 桌面图标与打包细节问题**、**macOS 登录态持久化与原生媒体控制**，以及**安全加固与运行稳定性修复**。
+本仓库基于开源项目 [ytmdesktop/ytmdesktop](https://github.com/ytmdesktop/ytmdesktop) `v2.1.0` 进行二次开发（当前发布版本 **`v2.2.0`**），重点解决**中英文界面统一与语言切换**、**Ubuntu / Linux 流畅度优化**、**Linux 桌面图标与打包细节问题**、**macOS 登录态持久化与原生媒体控制**，以及**安全加固与运行稳定性修复**。
 
 ---
 
@@ -77,7 +77,7 @@
 
 ### macOS (Apple Silicon / arm64)
 
-可前往本仓库 [Releases 页面](https://github.com/yuehan1228/ytmdesktop/releases)（`v2.1.0-zh.2`）下载 `YouTube-Music-Desktop-App-2.1.0-arm64.dmg`：
+可前往本仓库 [Releases 页面](https://github.com/yuehan1228/ytmdesktop/releases)（`v2.1.0-zh.2`，待 `2.2.0` macOS 构建上传前）下载 `YouTube-Music-Desktop-App-2.1.0-arm64.dmg`：
 
 1. 双击打开 `.dmg` 镜像，将 `YouTube Music Desktop App.app` 拖入右侧 `Applications` 文件夹。
 2. 由于本地开源构建未使用付费 Apple 开发者证书签名，首次打开若遇到“已损坏”或“无法验证开发者”提示，可在终端执行以下命令移除隔离属性后打开：
@@ -91,18 +91,18 @@
 
 ### Ubuntu / Debian
 
-可前往本仓库 [Releases 页面](https://github.com/yuehan1228/ytmdesktop/releases)（最新 `v2.1.0-zh.3`，含安全加固与稳定性修复）下载 `.deb` 安装包（`youtube-music-desktop-app_2.1.0_amd64.deb`）。
+可前往本仓库 [Releases 页面](https://github.com/yuehan1228/ytmdesktop/releases)（最新 `v2.2.0`）下载 `.deb` 安装包（`youtube-music-desktop-app_2.2.0_amd64.deb`）。
 
 ### 安装命令
 
 ```sh
-sudo dpkg -i youtube-music-desktop-app_2.1.0_amd64.deb
+sudo dpkg -i youtube-music-desktop-app_2.2.0_amd64.deb
 ```
 
 或使用 `apt` 自动处理依赖：
 
 ```sh
-sudo apt install ./youtube-music-desktop-app_2.1.0_amd64.deb
+sudo apt install ./youtube-music-desktop-app_2.2.0_amd64.deb
 ```
 
 > **提示**：若将 `.deb` 放在个人主目录并使用 `sudo apt install` 安装，终端可能会输出 `N: 由于文件'...'无法被用户'_apt'访问，已脱离沙盒并提权为根用户来进行下载`，这是 `apt` 读取个人目录本地文件时的正常提示，不影响安装结果。
@@ -148,7 +148,7 @@ mkdir -p out/dmg-staging out/make
 ditto "out/YouTube Music Desktop App-darwin-arm64/YouTube Music Desktop App.app" "out/dmg-staging/YouTube Music Desktop App.app"
 xattr -cr "out/dmg-staging/YouTube Music Desktop App.app"
 ln -s /Applications out/dmg-staging/Applications
-hdiutil create -volname "YouTube Music Desktop App" -srcfolder out/dmg-staging -ov -format UDZO -imagekey zlib-level=9 out/make/YouTube-Music-Desktop-App-2.1.0-arm64.dmg
+hdiutil create -volname "YouTube Music Desktop App" -srcfolder out/dmg-staging -ov -format UDZO -imagekey zlib-level=9 out/make/YouTube-Music-Desktop-App-2.2.0-arm64.dmg
 rm -rf out/dmg-staging
 ```
 
