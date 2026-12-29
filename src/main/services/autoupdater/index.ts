@@ -84,7 +84,7 @@ export default class AutoUpdater extends EventEmitterService<AutoUpdaterEvents> 
     this.autoUpdaterEnabled = true;
     log.debug(`AutoUpdater enabled with at feed ${this.updateFeedUrl}`);
 
-    if (!!this.updateFeedUrl) {
+    if (this.updateFeedUrl) {
       autoUpdater.setFeedURL({
         url: this.updateFeedUrl
       });
@@ -141,9 +141,26 @@ export default class AutoUpdater extends EventEmitterService<AutoUpdaterEvents> 
     let waitPromise: Promise<boolean> | null = null;
     if (wait) {
       waitPromise = new Promise<boolean>(resolve => {
-        this.once("not-available", () => resolve(false));
-        this.once("downloaded", () => resolve(true));
-        this.once("error", () => resolve(false));
+        const cleanup = () => {
+          this.off("not-available", onNotAvailable);
+          this.off("downloaded", onDownloaded);
+          this.off("error", onError);
+        };
+        const onNotAvailable = () => {
+          cleanup();
+          resolve(false);
+        };
+        const onDownloaded = () => {
+          cleanup();
+          resolve(true);
+        };
+        const onError = () => {
+          cleanup();
+          resolve(false);
+        };
+        this.once("not-available", onNotAvailable);
+        this.once("downloaded", onDownloaded);
+        this.once("error", onError);
       });
     }
 

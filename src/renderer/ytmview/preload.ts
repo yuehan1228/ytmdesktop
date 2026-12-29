@@ -37,6 +37,7 @@ window.addEventListener("message", async event => {
 
     if (continueWhereYouLeftOff) {
       // The last page the user was on is already a page where it will be playing a song from (no point telling YTM to play it again)
+      // Initial video metadata on /watch is already sent by hydrateApplicationState() in scripts/playerstatestore.ts
       if (!window.location.pathname.startsWith("/watch")) {
         if (state.lastVideoId) {
           document.dispatchEvent(
@@ -52,15 +53,6 @@ window.addEventListener("message", async event => {
             })
           );
         }
-      } else {
-        (
-          await webFrame.executeJavaScript(`
-          (function() {
-            const playerApi = window.__YTMD_HOOK__.ytmPlayerController.playerApi;
-            if (playerApi.getPlayerResponse()) window.ytmd.sendVideoData(playerApi.getPlayerResponse().videoDetails, playerApi.getPlaylistId());
-          })
-        `)
-        )();
       }
     }
 

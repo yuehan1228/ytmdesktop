@@ -721,13 +721,13 @@ export async function addTimedLyrics() {
   tabRenderer?.addEventListener("wheel", onUserScroll, { passive: true });
   tabRenderer?.addEventListener("touchstart", onUserScroll, { passive: true });
 
-  async function getTimedLyrics() {
+  async function getTimedLyrics(browseId: string): Promise<boolean> {
     try {
       // This is an anonymous request and could be broken by Google at any time
       const browseRes = await fetch("/youtubei/v1/browse", {
         method: "POST",
         body: JSON.stringify({
-          browseId: currentLyricBrowseId,
+          browseId,
           context: {
             client: {
               clientName: "ANDROID_MUSIC",
@@ -736,7 +736,11 @@ export async function addTimedLyrics() {
           },
         }),
       });
+      if (!browseRes.ok) {
+        throw new Error(`Lyrics browse request failed with ${browseRes.status}`);
+      }
       const json = await browseRes.json();
+      if (browseId !== currentLyricBrowseId) return false;
 
       // This is likely a timed lyrics response
       if (json.contents && json.contents.elementRenderer) {
@@ -788,28 +792,44 @@ export async function addTimedLyrics() {
           timedLyrics,
           source,
         };
-      } else {
+        return true;
+      } else if (browseId === currentLyricBrowseId) {
         currentTimedLyrics = null;
         parsedLyricEntries = [];
         lastActiveIndex = -1;
       }
+      return true;
     } catch {
-      currentTimedLyrics = null;
-      parsedLyricEntries = [];
-      lastActiveIndex = -1;
+      if (browseId === currentLyricBrowseId) {
+        currentTimedLyrics = null;
+        parsedLyricEntries = [];
+        lastActiveIndex = -1;
+      }
+      return false;
     }
   }
 
-  function waitForElement(root, selector) {
+  function waitForElement(
+    root: Element | null,
+    selector: string,
+    timeoutMs = 10000,
+  ): Promise<Element | null> {
+    if (!root) return Promise.resolve(null);
+    const existing = root.querySelector(selector);
+    if (existing) return Promise.resolve(existing);
+
     return new Promise((resolve) => {
-      if (root.querySelector(selector)) {
-        return resolve(root.querySelector(selector));
-      }
+      const timeout = setTimeout(() => {
+        observer.disconnect();
+        resolve(null);
+      }, timeoutMs);
 
       const observer = new MutationObserver(() => {
-        if (root.querySelector(selector)) {
+        const found = root.querySelector(selector);
+        if (found) {
+          clearTimeout(timeout);
           observer.disconnect();
-          resolve(root.querySelector(selector));
+          resolve(found);
         }
       });
 
@@ -828,6 +848,7 @@ export async function addTimedLyrics() {
         tabRenderer,
         ".ytmusic-tab-renderer[page-type='MUSIC_PAGE_TYPE_TRACK_LYRICS'] > #contents",
       )) as any;
+      if (!contents) return;
       if (!ytmLyricTabContents)
         ytmLyricTabContents = Array.from(contents.children);
       contents.replaceChildren(
@@ -948,8 +969,8 @@ export async function addTimedLyrics() {
       if (currentLyricBrowseId !== lyricBrowseId) {
         currentLyricBrowseId = lyricBrowseId;
         enableAutoScroll();
-        await getTimedLyrics();
-        lyricsReloaded = true;
+        lyricsReloaded = await getTimedLyrics(lyricBrowseId);
+        if (lyricBrowseId !== currentLyricBrowseId) return;
       }
 
       if (state.playerPage.playerPageTabSelectedIndex === lyricsTab) {
@@ -976,7 +997,7 @@ export async function addTimedLyrics() {
               tabRenderer,
               ".ytmusic-tab-renderer[page-type='MUSIC_PAGE_TYPE_TRACK_LYRICS'] > #contents",
             )) as any;
-            if (ytmLyricTabContents)
+            if (contents && ytmLyricTabContents)
               contents.replaceChildren(...ytmLyricTabContents);
           }
         }

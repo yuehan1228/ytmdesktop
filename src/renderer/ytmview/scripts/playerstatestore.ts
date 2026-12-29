@@ -81,11 +81,11 @@ export default function init() {
 
     const videoId = playerApi.getPlayerResponse()?.videoDetails?.videoId;
     const defaultLikeStatus = getLikeStatus() ?? "UNKNOWN";
-    const storeLikeStatus = state.likeStatus.videos[videoId];
+    const storeLikeStatus = videoId
+      ? state.likeStatus?.videos?.[videoId]
+      : undefined;
 
-    const likeStatus = storeLikeStatus
-      ? state.likeStatus.videos[videoId]
-      : defaultLikeStatus;
+    const likeStatus = storeLikeStatus ? storeLikeStatus : defaultLikeStatus;
     const volume = state.player.volume;
     const adPlaying = state.player.adPlaying;
     const muted = state.player.muted;
@@ -118,41 +118,47 @@ export default function init() {
   }
 
   async function sendVideoData() {
-    const state = ytmStore.getState();
-    const videoDetails = structuredClone(
-      playerApi.getPlayerResponse().videoDetails,
-    );
-    const playlistId = playerApi.getPlaylistId();
-    let album: any | null = null;
-    let hasFullMetadata = false;
+    try {
+      const state = ytmStore.getState();
+      const rawVideoDetails = playerApi.getPlayerResponse()?.videoDetails;
+      if (!rawVideoDetails) return;
+      const videoDetails = structuredClone(rawVideoDetails);
+      const playlistId = playerApi.getPlaylistId();
+      let album: any | null = null;
+      let hasFullMetadata = false;
 
-    const selectedItemIndex = state.queue.items.findIndex((item) => {
-      return (
-        item.playlistPanelVideoRenderer?.selected ??
-        item.playlistPanelVideoWrapperRenderer.primaryRenderer
-          .playlistPanelVideoRenderer.selected
-      );
-    });
-    let currentItem = state.queue.items[selectedItemIndex];
-    currentItem =
-      currentItem?.playlistPanelVideoRenderer ??
-      currentItem?.playlistPanelVideoWrapperRenderer?.primaryRenderer
-        ?.playlistPanelVideoRenderer;
-    if (currentItem !== null && currentItem !== undefined) {
-      hasFullMetadata = true;
+      const queueItems = state.queue?.items ?? [];
+      const selectedItemIndex = queueItems.findIndex((item) => {
+        return (
+          item?.playlistPanelVideoRenderer?.selected ??
+          item?.playlistPanelVideoWrapperRenderer?.primaryRenderer
+            ?.playlistPanelVideoRenderer?.selected
+        );
+      });
+      let currentItem = queueItems[selectedItemIndex];
+      currentItem =
+        currentItem?.playlistPanelVideoRenderer ??
+        currentItem?.playlistPanelVideoWrapperRenderer?.primaryRenderer
+          ?.playlistPanelVideoRenderer;
+      if (currentItem !== null && currentItem !== undefined) {
+        hasFullMetadata = true;
 
-      // Fill out video details with better information
-      videoDetails.title = currentItem.title.runs.map((v) => v.text).join(""); // Can contain featuring text which isn't in player response
-      videoDetails.thumbnail = structuredClone(currentItem.thumbnail); // Can contain more thumbnails than player response
+        // Fill out video details with better information
+        if (currentItem.title?.runs) {
+          videoDetails.title = currentItem.title.runs.map((v) => v.text).join(""); // Can contain featuring text which isn't in player response
+        }
+        if (currentItem.thumbnail) {
+          videoDetails.thumbnail = structuredClone(currentItem.thumbnail); // Can contain more thumbnails than player response
+        }
 
-      // Maybe obtain the album information from a text run
-      for (let i = 0; i < currentItem.longBylineText.runs.length; i++) {
-        const item = currentItem.longBylineText.runs[i];
-        if (item.navigationEndpoint) {
+        // Maybe obtain the album information from a text run
+        const runs = currentItem.longBylineText?.runs ?? [];
+        for (let i = 0; i < runs.length; i++) {
+          const item = runs[i];
           if (
-            item.navigationEndpoint.browseEndpoint
-              .browseEndpointContextSupportedConfigs
-              .browseEndpointContextMusicConfig.pageType ===
+            item?.navigationEndpoint?.browseEndpoint
+              ?.browseEndpointContextSupportedConfigs
+              ?.browseEndpointContextMusicConfig?.pageType ===
             "MUSIC_PAGE_TYPE_ALBUM"
           ) {
             album = {
@@ -162,33 +168,33 @@ export default function init() {
           }
         }
       }
+
+      const defaultLikeStatus = getLikeStatus() ?? "UNKNOWN";
+      const storeLikeStatus = state.likeStatus?.videos?.[videoDetails.videoId];
+
+      const likeStatus = storeLikeStatus ? storeLikeStatus : defaultLikeStatus;
+
+      // Check if offline then convert the thumbnail url to data url if possible
+      //
+      // This provides a quality of life where at least when something is currently playing and we're offline the media service
+      // or anything that may present the currently playing media thumbnail has something tangible to work with
+      const networkStatusManager =
+        window["yt"]?.networkStatusManager?.instance?.sharedNetworkStatusManager;
+      if (networkStatusManager && !networkStatusManager.isNetworkAvailable()) {
+        await remapThumbnailsToDataUrl(videoDetails.thumbnail?.thumbnails ?? []);
+      }
+
+      playerStateApi.postMessage(
+        "updateVideoDetails",
+        videoDetails,
+        playlistId,
+        album,
+        likeStatus,
+        hasFullMetadata,
+      );
+    } catch (err) {
+      console.error("[ytmd-err(sendVideoData)]", err);
     }
-
-    const defaultLikeStatus = getLikeStatus() ?? "UNKNOWN";
-    const storeLikeStatus = state.likeStatus.videos[videoDetails.videoId];
-
-    const likeStatus = storeLikeStatus
-      ? state.likeStatus.videos[videoDetails.videoId]
-      : defaultLikeStatus;
-
-    // Check if offline then convert the thumbnail url to data url if possible
-    //
-    // This provides a quality of life where at least when something is currently playing and we're offline the media service
-    // or anything that may present the currently playing media thumbnail has something tangible to work with
-    const networkStatusManager =
-      window["yt"]?.networkStatusManager?.instance?.sharedNetworkStatusManager;
-    if (networkStatusManager && !networkStatusManager.isNetworkAvailable()) {
-      await remapThumbnailsToDataUrl(videoDetails.thumbnail?.thumbnails ?? []);
-    }
-
-    playerStateApi.postMessage(
-      "updateVideoDetails",
-      videoDetails,
-      playlistId,
-      album,
-      likeStatus,
-      hasFullMetadata,
-    );
   }
 
   function hydrateApplicationState() {
@@ -241,23 +247,35 @@ export default function init() {
     }
   });
   window.addEventListener("yt-action", (e: any) => {
-    if (e.detail.actionName === "yt-service-request") {
-      if (e.detail.args[1].createPlaylistServiceEndpoint) {
-        const title = e.detail.args[2].create_playlist_title;
-        const returnValue = e.detail.returnValue;
-        returnValue[0].ajaxPromise.then((response) => {
-          const id = response.data.playlistId;
-
-          playerStateApi.postMessage("playlistCreated", {
-            title,
-            id,
-          });
-        });
+    try {
+      const actionName = e.detail?.actionName;
+      if (actionName === "yt-service-request") {
+        if (e.detail?.args?.[1]?.createPlaylistServiceEndpoint) {
+          const title = e.detail?.args?.[2]?.create_playlist_title;
+          const returnValue = e.detail?.returnValue;
+          returnValue?.[0]?.ajaxPromise
+            ?.then((response) => {
+              const id = response?.data?.playlistId;
+              if (id) {
+                playerStateApi.postMessage("playlistCreated", {
+                  title,
+                  id,
+                });
+              }
+            })
+            ?.catch((err) => {
+              console.error("[ytmd-err(yt-action.createPlaylist)]", err);
+            });
+        }
+      } else if (actionName === "yt-handle-playlist-deletion-command") {
+        const playlistId =
+          e.detail?.args?.[0]?.handlePlaylistDeletionCommand?.playlistId;
+        if (playlistId) {
+          playerStateApi.postMessage("playlistDeleted", playlistId);
+        }
       }
-    } else if (e.detail.actionName === "yt-handle-playlist-deletion-command") {
-      const playlistId =
-        e.detail.args[0].handlePlaylistDeletionCommand.playlistId;
-      playerStateApi.postMessage("playlistDeleted", playlistId);
+    } catch (err) {
+      console.error("[ytmd-err(yt-action)]", err);
     }
   });
 

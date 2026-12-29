@@ -38,7 +38,7 @@ function getLowestResThumbnail(thumbnails: Thumbnail[]) {
 
 function displayNotification(
   videoDetails: VideoDetails,
-  imageData: string | null,
+  imageDataUrl: string | null,
 ) {
   const notificationData: NotificationConstructorOptions = {
     title: videoDetails.title,
@@ -47,11 +47,8 @@ function displayNotification(
     urgency: "low", // Linux only
   };
 
-  if (imageData !== null) {
-    const notificationImage = nativeImage.createFromDataURL(
-      "data:image/jpeg;base64," + imageData,
-    );
-
+  if (imageDataUrl !== null) {
+    const notificationImage = nativeImage.createFromDataURL(imageDataUrl);
     notificationData.icon = notificationImage;
   }
 
@@ -62,27 +59,59 @@ function displayNotification(
   }, 5 * 1000);
 }
 
+const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024;
+
 /**
- *
- * @param url
- * @returns Promise<string>
+ * Fetches an image URL and returns a data URL string.
  */
 function getUrlContents(url: string) {
+  if (url.startsWith("data:image/")) {
+    return Promise.resolve(url);
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return Promise.reject(new Error("Invalid thumbnail URL"));
+  }
+  if (parsed.protocol !== "https:") {
+    return Promise.reject(new Error("Refusing non-HTTPS thumbnail URL"));
+  }
+
   return new Promise<string>((resolve, reject) => {
-    const request = https.get(url, (res) => {
+    const request = https.get(parsed, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        reject(new Error(`Thumbnail request failed with status ${res.statusCode}`));
+        return;
+      }
+
+      const rawMime = res.headers["content-type"]?.split(";")[0]?.trim();
+      const mime = rawMime && rawMime.startsWith("image/") ? rawMime : "image/jpeg";
       const data: Array<Buffer> = [];
-      res.on("data", (chunk) => {
+      let totalBytes = 0;
+
+      res.on("data", (chunk: Buffer) => {
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_THUMBNAIL_BYTES) {
+          request.destroy(new Error("Thumbnail response exceeded size limit"));
+          return;
+        }
         data.push(chunk);
       });
 
       res.on("end", () => {
-        resolve(Buffer.concat(data).toString("base64"));
+        resolve(`data:${mime};base64,${Buffer.concat(data).toString("base64")}`);
       });
       res.on("error", (err) => {
         reject(err);
       });
     });
 
+    request.setTimeout(5000, () => {
+      request.destroy(new Error("Thumbnail request timed out"));
+    });
     request.on("error", function (e) {
       reject(e);
     });
@@ -119,9 +148,9 @@ export default class NowPlayingNotifications extends Integration {
         );
         if (thumbnailUrl) {
           try {
-            let data = await getUrlContents(thumbnailUrl);
+            const data = await getUrlContents(thumbnailUrl);
             displayNotification(state.videoDetails, data);
-          } catch(err) {
+          } catch {
             displayNotification(state.videoDetails, null);
           }
         } else {
@@ -136,8 +165,9 @@ export default class NowPlayingNotifications extends Integration {
   public onSetup() {}
 
   public onEnabled() {
-    this.playerStateFunction = (state: PlayerState) =>
-      this.updateVideoDetails(state);
+    this.playerStateFunction = (state: PlayerState) => {
+      void this.updateVideoDetails(state).catch(() => {});
+    };
 
     const playerStateStore = this.getService(PlayerStateStore);
     playerStateStore.on("state-changed", this.playerStateFunction);
@@ -145,6 +175,10 @@ export default class NowPlayingNotifications extends Integration {
 
   public onDisabled(): void {
     const playerStateStore = this.getService(PlayerStateStore);
-    if (this.playerStateFunction) playerStateStore.off("state-changed", this.playerStateFunction);
+    if (this.playerStateFunction) {
+      playerStateStore.off("state-changed", this.playerStateFunction);
+      this.playerStateFunction = null;
+    }
+    this.lastDetails = null;
   }
 }

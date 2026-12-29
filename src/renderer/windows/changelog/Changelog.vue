@@ -6,7 +6,7 @@ const { t } = useI18n();
 
 const md = markdownit({
   linkify: true,
-  html: true,
+  html: false,
 });
 
 const releaseMetadata = await window.ytmd.getReleaseMetadata();

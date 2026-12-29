@@ -1,4 +1,5 @@
 import fs from "fs";
+import log from "electron-log";
 
 import Integration from "../integration";
 import YTMViewManager from "../../services/ytmviewmanager";
@@ -15,11 +16,20 @@ export default class CustomCSS extends Integration {
   private storeListener: ReturnType<ConfigStore["onDidChange"]> | null = null;
 
   private currentWatcher: fs.FSWatcher | null = null;
+  private renameCheckTimer: NodeJS.Timeout | null = null;
+  private pendingOp: Promise<void> = Promise.resolve();
 
   private ytmViewRecreatedListener = () => {
     this.injected = false;
     this.updateCSS();
   };
+
+  private enqueue(op: () => Promise<void>): Promise<void> {
+    this.pendingOp = this.pendingOp.then(op).catch((err) => {
+      log.error("custom-css: operation failed", err);
+    });
+    return this.pendingOp;
+  }
 
   public onSetup() {}
 
@@ -38,13 +48,17 @@ export default class CustomCSS extends Integration {
       }
     });
 
-    this.injectCSS();
+    this.enqueue(() => this.injectCSSInternal());
   }
 
   public onDisabled(): void {
     const ytmViewManager = this.getService(YTMViewManager);
 
     ytmViewManager.off("view-recreated", this.ytmViewRecreatedListener);
+    if (this.renameCheckTimer) {
+      clearTimeout(this.renameCheckTimer);
+      this.renameCheckTimer = null;
+    }
     if (this.currentWatcher) {
       this.currentWatcher.close();
       this.currentWatcher = null;
@@ -54,33 +68,44 @@ export default class CustomCSS extends Integration {
       this.storeListener = null;
     }
 
-    this.removeCSS();
+    this.enqueue(() => this.removeCSSInternal());
   }
 
-  public async updateCSS() {
-    await this.removeCSS();
-    await this.injectCSS();
+  public updateCSS(): Promise<void> {
+    return this.enqueue(async () => {
+      await this.removeCSSInternal();
+      await this.injectCSSInternal();
+    });
   }
 
-  private async injectCSS() {
+  private async injectCSSInternal() {
     if (this.injected) return;
 
     const ytmViewManager = this.getService(YTMViewManager);
     const configStore = this.getService(ConfigStore);
 
     const cssPath = configStore.get("appearance.customCSSPath");
-    if (cssPath && fs.existsSync(cssPath)) {
-      const content: string = fs.readFileSync(cssPath, "utf8");
+    if (!cssPath) return;
 
-      await ytmViewManager.ready();
-      this.customCSSKey = await ytmViewManager.getView()?.webContents?.insertCSS(content, { cssOrigin: "user" }) ?? null;
-      this.injected = true;
-
-      this.watchCSSFile(cssPath);
+    let content: string;
+    try {
+      if (!fs.existsSync(cssPath)) return;
+      content = fs.readFileSync(cssPath, "utf8");
+    } catch (err) {
+      log.error("custom-css: failed to read CSS file", cssPath, err);
+      return;
     }
+
+    await ytmViewManager.ready();
+    if (!this.isEnabled || this.injected) return;
+
+    this.customCSSKey = await ytmViewManager.getView()?.webContents?.insertCSS(content, { cssOrigin: "user" }) ?? null;
+    this.injected = this.customCSSKey !== null;
+
+    this.watchCSSFile(cssPath);
   }
 
-  private async removeCSS() {
+  private async removeCSSInternal() {
     if (this.customCSSKey === null || !this.injected) return;
 
     const ytmViewManager = this.getService(YTMViewManager);
@@ -92,8 +117,12 @@ export default class CustomCSS extends Integration {
     this.injected = false;
   }
 
-  private async watchCSSFile(newFile?: string) {
-    // Reset the file listener if it exists
+  private watchCSSFile(newFile?: string) {
+    // Reset the file listener and pending rename timer if they exist
+    if (this.renameCheckTimer) {
+      clearTimeout(this.renameCheckTimer);
+      this.renameCheckTimer = null;
+    }
     if (this.currentWatcher) {
       this.currentWatcher.close();
       this.currentWatcher = null;
@@ -101,20 +130,40 @@ export default class CustomCSS extends Integration {
 
     if (!newFile) return;
 
-    // Watch for changes to the custom CSS file
-    // and update the CSS when it changes
-    this.currentWatcher = fs.watch(newFile, {}, (type, filename) => {
-      if (type === "change") {
-        this.updateCSS();
-      } else if (type === "rename") {
-        if (filename) {
-          const configStore = this.getService(ConfigStore);
+    try {
+      // Watch for changes to the custom CSS file
+      // and update the CSS when it changes
+      this.currentWatcher = fs.watch(newFile, {}, (type) => {
+        if (type === "change") {
+          this.updateCSS();
+        } else if (type === "rename") {
+          // Editors often save atomically by replacing the inode, which emits "rename".
+          if (this.renameCheckTimer) clearTimeout(this.renameCheckTimer);
+          this.renameCheckTimer = setTimeout(() => {
+            this.renameCheckTimer = null;
+            if (!this.isEnabled) return;
+            try {
+              if (fs.existsSync(newFile)) {
+                this.watchCSSFile(newFile);
+                this.updateCSS();
+                return;
+              }
+            } catch (err) {
+              log.warn("custom-css: failed checking renamed CSS file", newFile, err);
+            }
 
-          configStore.set("appearance.customCSSPath", null);
-          this.removeCSS();
-          this.currentWatcher?.close();
+            const configStore = this.getService(ConfigStore);
+            this.currentWatcher?.close();
+            this.currentWatcher = null;
+            this.enqueue(() => this.removeCSSInternal());
+            if (configStore.get("appearance.customCSSPath") === newFile) {
+              configStore.set("appearance.customCSSPath", null);
+            }
+          }, 150);
         }
-      }
-    });
+      });
+    } catch (err) {
+      log.warn("custom-css: failed to watch CSS file", newFile, err);
+    }
   }
 }

@@ -6,7 +6,7 @@
 [![GitHub release][release-img]][release-url]
 [![Download][download-img]][download-url]
 
-本仓库基于开源项目 [ytmdesktop/ytmdesktop](https://github.com/ytmdesktop/ytmdesktop) `v2.1.0` 进行二次开发，重点解决**中英文界面统一与语言切换**、**Ubuntu / Linux 流畅度优化**、**Linux 桌面图标与打包细节问题**，以及 **macOS 登录态持久化、原生媒体控制与桌面体验优化**。
+本仓库基于开源项目 [ytmdesktop/ytmdesktop](https://github.com/ytmdesktop/ytmdesktop) `v2.1.0` 进行二次开发，重点解决**中英文界面统一与语言切换**、**Ubuntu / Linux 流畅度优化**、**Linux 桌面图标与打包细节问题**、**macOS 登录态持久化与原生媒体控制**，以及**安全加固与运行稳定性修复**。
 
 ---
 
@@ -54,13 +54,30 @@
   - 优化 Miniplayer：隐藏左上角红绿灯并启用跨桌面空间与全屏应用悬浮；
   - 修复 macOS 全局快捷键录入：`Command+`/`Control+` 映射及 `Option+字母` 产生特殊字符导致注册失败的问题。
 
+### 5. 安全加固与稳定性修复
+- **Companion Server 安全与稳定性**：
+  - 修复 Fastify 5 `preHandler` 在缺少 `Authorization` 请求头时未中止请求链的鉴权绕过漏洞，并改用 `crypto.timingSafeEqual` 常量时间比较 Token；
+  - 补全本地 IPC Socket 分包/粘包缓冲、长度校验与 `0600` 权限限制；
+  - 修复临时授权码数字范围（`0-9`）及超时/定时器竞态；
+  - 仅在凭据实际变化时解密 Token，并在停用集成时完整清理定时器、监听与已连接客户端。
+- **页面与外链安全**：
+  - 关闭更新日志窗口 `markdown-it` 原生 HTML 渲染（`html: false`），防止远端内容经 `v-html` 注入 XSS；
+  - 为更新日志窗口与 YTMView 外链跳转补充 `http:`/`https:` 协议白名单与安全 URL 解析（`parseUrlSafe`）；
+  - `ProtectedAPIManager` 绑定端口时校验 `ytmView` 发送方并完善旧端口关闭与调用超时清理。
+- **运行时 Bug 与资源泄漏修复**：
+  - 移除 `ytmview/preload.ts` 中已失效的 `window.ytmd.sendVideoData` 调用，修复 `/watch` 恢复时报错中断 `ytmd-ready` 的问题；
+  - 修复 `DiscordPresence` 空缩略图/无视频状态导致防抖锁死的问题；
+  - 加固渲染端 `sendVideoData` 可选链与异步异常捕获；
+  - 修复 `CustomCSS` 编辑器原子保存（`rename`）误清空配置及并发注入竞态；
+  - 修复 `Last.fm` 认证失败卡死与直播/短曲误打卡、`EnhancedMediaService` 专辑名残留与停用缓存未重置、`Notifications` 缩略图超时/状态码/MIME/体积校验、定时歌词快速切歌竞态与 `MutationObserver` 泄漏，以及 `AutoUpdater` 监听器泄漏并实现全仓 `oxlint` 零警告。
+
 ---
 
 ## ⬇️ 下载与安装
 
 ### macOS (Apple Silicon / arm64)
 
-可前往本仓库 [Releases 页面](https://github.com/yuehan1228/ytmdesktop/releases) 下载 `YouTube-Music-Desktop-App-2.1.0-arm64.dmg`：
+可前往本仓库 [Releases 页面](https://github.com/yuehan1228/ytmdesktop/releases)（`v2.1.0-zh.2`）下载 `YouTube-Music-Desktop-App-2.1.0-arm64.dmg`：
 
 1. 双击打开 `.dmg` 镜像，将 `YouTube Music Desktop App.app` 拖入右侧 `Applications` 文件夹。
 2. 由于本地开源构建未使用付费 Apple 开发者证书签名，首次打开若遇到“已损坏”或“无法验证开发者”提示，可在终端执行以下命令移除隔离属性后打开：
@@ -74,7 +91,7 @@
 
 ### Ubuntu / Debian
 
-可前往本仓库 [Releases 页面](https://github.com/yuehan1228/ytmdesktop/releases) 下载最新构建的 `.deb` 安装包（`youtube-music-desktop-app_2.1.0_amd64.deb`）。
+可前往本仓库 [Releases 页面](https://github.com/yuehan1228/ytmdesktop/releases)（最新 `v2.1.0-zh.3`，含安全加固与稳定性修复）下载 `.deb` 安装包（`youtube-music-desktop-app_2.1.0_amd64.deb`）。
 
 ### 安装命令
 

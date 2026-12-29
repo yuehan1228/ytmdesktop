@@ -24,15 +24,26 @@ export type YTMViewManagerEventMap = {
   "load-errored": [];
 };
 
+function parseUrlSafe(urlString: string): URL | null {
+  try {
+    return new URL(urlString);
+  } catch {
+    return null;
+  }
+}
+
 function urlIsGoogleAccountsDomain(url: URL): boolean {
+  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
   // https://www.google.com/supported_domains
   // prettier-ignore
   const supportedDomains = [".google.com",".google.ad",".google.ae",".google.com.af",".google.com.ag",".google.al",".google.am",".google.co.ao",".google.com.ar",".google.as",".google.at",".google.com.au",".google.az",".google.ba",".google.com.bd",".google.be",".google.bf",".google.bg",".google.com.bh",".google.bi",".google.bj",".google.com.bn",".google.com.bo",".google.com.br",".google.bs",".google.bt",".google.co.bw",".google.by",".google.com.bz",".google.ca",".google.cd",".google.cf",".google.cg",".google.ch",".google.ci",".google.co.ck",".google.cl",".google.cm",".google.cn",".google.com.co",".google.co.cr",".google.com.cu",".google.cv",".google.com.cy",".google.cz",".google.de",".google.dj",".google.dk",".google.dm",".google.com.do",".google.dz",".google.com.ec",".google.ee",".google.com.eg",".google.es",".google.com.et",".google.fi",".google.com.fj",".google.fm",".google.fr",".google.ga",".google.ge",".google.gg",".google.com.gh",".google.com.gi",".google.gl",".google.gm",".google.gr",".google.com.gt",".google.gy",".google.com.hk",".google.hn",".google.hr",".google.ht",".google.hu",".google.co.id",".google.ie",".google.co.il",".google.im",".google.co.in",".google.iq",".google.is",".google.it",".google.je",".google.com.jm",".google.jo",".google.co.jp",".google.co.ke",".google.com.kh",".google.ki",".google.kg",".google.co.kr",".google.com.kw",".google.kz",".google.la",".google.com.lb",".google.li",".google.lk",".google.co.ls",".google.lt",".google.lu",".google.lv",".google.com.ly",".google.co.ma",".google.md",".google.me",".google.mg",".google.mk",".google.ml",".google.com.mm",".google.mn",".google.com.mt",".google.mu",".google.mv",".google.mw",".google.com.mx",".google.com.my",".google.co.mz",".google.com.na",".google.com.ng",".google.com.ni",".google.ne",".google.nl",".google.no",".google.com.np",".google.nr",".google.nu",".google.co.nz",".google.com.om",".google.com.pa",".google.com.pe",".google.com.pg",".google.com.ph",".google.com.pk",".google.pl",".google.pn",".google.com.pr",".google.ps",".google.pt",".google.com.py",".google.com.qa",".google.ro",".google.ru",".google.rw",".google.com.sa",".google.com.sb",".google.sc",".google.se",".google.com.sg",".google.sh",".google.si",".google.sk",".google.com.sl",".google.sn",".google.so",".google.sm",".google.sr",".google.st",".google.com.sv",".google.td",".google.tg",".google.co.th",".google.com.tj",".google.tl",".google.tm",".google.tn",".google.to",".google.com.tr",".google.tt",".google.com.tw",".google.co.tz",".google.com.ua",".google.co.ug",".google.co.uk",".google.com.uy",".google.co.uz",".google.com.vc",".google.co.ve",".google.co.vi",".google.com.vn",".google.vu",".google.ws",".google.rs",".google.co.za",".google.co.zm",".google.co.zw",".google.cat"];
-  const domainSplits = [
-    url.hostname.split("accounts")[1],
-    url.hostname.split("myaccount")[1],
-  ];
-  if (domainSplits.some((d) => supportedDomains.includes(d))) return true;
+  let suffix: string | null = null;
+  if (url.hostname.startsWith("accounts.")) {
+    suffix = url.hostname.slice("accounts".length);
+  } else if (url.hostname.startsWith("myaccount.")) {
+    suffix = url.hostname.slice("myaccount".length);
+  }
+  if (suffix && supportedDomains.includes(suffix)) return true;
   return false;
 }
 function isPreventedNavOrRedirect(url: URL): boolean {
@@ -54,8 +65,16 @@ function isPreventedNavOrRedirect(url: URL): boolean {
   );
 }
 function openExternalFromYtmView(urlString: string) {
-  const url = new URL(urlString);
+  const url = parseUrlSafe(urlString);
+  if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) {
+    log.warn(`Attempted to open ${urlString} from YTMView but was denied`);
+    return;
+  }
   const domainSplit = url.hostname.split(".");
+  if (domainSplit.length < 2) {
+    log.warn(`Attempted to open ${urlString} from YTMView but was denied`);
+    return;
+  }
   domainSplit.reverse();
   const domain = `${domainSplit[1]}.${domainSplit[0]}`;
   if (
@@ -64,7 +83,7 @@ function openExternalFromYtmView(urlString: string) {
     domain === "googleusercontent.com" ||
     domain === "ggpht.com"
   ) {
-    shell.openExternal(urlString);
+    shell.openExternal(url.toString());
   } else {
     log.warn(`Attempted to open ${urlString} from YTMView but was denied`);
   }
@@ -256,8 +275,8 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
       this.ytmView!.webContents!.setZoomFactor(
         configStore.get("appearance.zoom") / 100,
       );
-      const url = new URL(this.ytmView!.webContents!.getURL());
-      if (url.hostname === "music.youtube.com") {
+      const url = parseUrlSafe(this.ytmView!.webContents!.getURL());
+      if (url?.hostname === "music.youtube.com") {
         this.setStatus(YTMViewStatus.Hooking);
       } else {
         this.hooksReady = true;
@@ -293,8 +312,8 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
     });
     this.ytmView.on("webcontents-did-navigate", () => {
       const url = this.ytmView!.webContents!.getURL();
-      const urlObj = new URL(url);
-      if (urlObj.hostname === "music.youtube.com") {
+      const urlObj = parseUrlSafe(url);
+      if (urlObj?.hostname === "music.youtube.com") {
         stateManager.updateState({
           lastUrl: url,
         });
@@ -302,8 +321,8 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
     });
     this.ytmView.on("webcontents-did-navigate-in-page", () => {
       const url = this.ytmView!.webContents!.getURL();
-      const urlObj = new URL(url);
-      if (urlObj.hostname === "music.youtube.com") {
+      const urlObj = parseUrlSafe(url);
+      if (urlObj?.hostname === "music.youtube.com") {
         stateManager.updateState({
           lastUrl: url,
         });
@@ -440,7 +459,12 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
       });
     });
     this.ytmView.on("webcontents-will-navigate", (event) => {
-      const url = new URL(event.url);
+      const url = parseUrlSafe(event.url);
+      if (!url) {
+        event.preventDefault();
+        log.warn(`Blocking YTM View navigation to invalid URL ${event.url}`);
+        return;
+      }
       if (isPreventedNavOrRedirect(url)) {
         event.preventDefault();
         log.info(`Blocking YTM View navigation to ${event.url}`);
@@ -449,7 +473,12 @@ export default class YTMViewManager extends EventEmitterService<YTMViewManagerEv
       }
     });
     this.ytmView.on("webcontents-will-redirect", (event) => {
-      const url = new URL(event.url);
+      const url = parseUrlSafe(event.url);
+      if (!url) {
+        event.preventDefault();
+        log.warn(`Blocking YTM View redirect to invalid URL ${event.url}`);
+        return;
+      }
       if (isPreventedNavOrRedirect(url)) {
         event.preventDefault();
         log.info(`Blocking YTM View redirect to ${event.url}`);

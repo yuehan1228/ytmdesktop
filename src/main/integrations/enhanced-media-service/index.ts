@@ -1,4 +1,5 @@
 import { app } from "electron";
+import log from "electron-log";
 import PlayerStateStore from "../../services/playerstatestore";
 import type { MediaPlayer } from "xosms";
 import Integration from "../integration";
@@ -187,27 +188,23 @@ export default class EnhancedMediaService extends Integration {
 
       const thumbnail = getHighestResThumbnail(state.videoDetails.thumbnails);
       if (thumbnail !== null && thumbnail !== this.lastThumbnail) {
-        this.lastThumbnail = thumbnail;
-
-        const { MediaPlayerThumbnail } = await import("xosms");
-        this.mediaPlayer.thumbnail = await MediaPlayerThumbnail.create(
-          "uri",
-          thumbnail,
-        );
-
-        needUpdate = true;
+        try {
+          const { MediaPlayerThumbnail } = await import("xosms");
+          this.mediaPlayer.thumbnail = await MediaPlayerThumbnail.create(
+            "uri",
+            thumbnail,
+          );
+          this.lastThumbnail = thumbnail;
+          needUpdate = true;
+        } catch (err) {
+          log.warn("enhanced-media-service: failed to update thumbnail", err);
+        }
       }
 
       if (state.videoDetails.album !== this.lastVideoDetailsAlbum) {
         this.lastVideoDetailsAlbum = state.videoDetails.album;
-        if (
-          state.videoDetails.album !== null &&
-          state.videoDetails.album !== undefined
-        ) {
-          this.mediaPlayer.albumTitle = state.videoDetails.album;
-
-          needUpdate = true;
-        }
+        this.mediaPlayer.albumTitle = state.videoDetails.album ?? "";
+        needUpdate = true;
       }
 
       if (
@@ -294,7 +291,9 @@ export default class EnhancedMediaService extends Integration {
     this.mediaPlayer?.activate();
     //this.mediaPlayer.mediaType = MediaPlayerMediaType.Music;
     this.stateCallback = (event) => {
-      this.playerStateChanged(event);
+      void this.playerStateChanged(event).catch((err) => {
+        log.error("enhanced-media-service: failed to update state", err);
+      });
     };
 
     const playerStateStore = this.getService(PlayerStateStore);
@@ -308,6 +307,18 @@ export default class EnhancedMediaService extends Integration {
     if (this.stateCallback) {
       const playerStateStore = this.getService(PlayerStateStore);
       playerStateStore.off("state-changed", this.stateCallback);
+      this.stateCallback = null;
     }
+    this.lastVideoDetailsTitle = null;
+    this.lastVideoDetailsAlbum = null;
+    this.lastVideoDetailsAuthor = null;
+    this.lastVideoDetailsId = null;
+    this.lastTrackState = null;
+    this.lastThumbnail = null;
+    this.lastDurationSeconds = null;
+    this.lastVideoProgress = null;
+    this.lastVolume = null;
+    this.lastShuffleEnabled = null;
+    this.lastRepeatMode = null;
   }
 }

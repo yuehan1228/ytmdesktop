@@ -1,17 +1,26 @@
 import { ipcMain, MessagePortMain } from "electron";
 import Service from "../service";
 import EventEmitter from "node:events";
-import { ProtectedAPIOpCode } from "~shared/types";
+import { DependencyConstructor, ProtectedAPIOpCode } from "~shared/types";
 import log from "electron-log";
 import { randomUUID } from "node:crypto";
+import YTMViewManager from "../ytmviewmanager";
 
 export default class ProtectedAPIManager extends Service {
+  public static override readonly dependencies: DependencyConstructor<Service>[] = [YTMViewManager];
+
   private mainPort: MessagePortMain | null = null;
   private apis = new Map<string, ProtectedAPI>();
 
   public override onPreInitialized(): void {}
   public override onInitialized(): void {
     ipcMain.on("protectedApi:bindPort", event => {
+      const ytmWebContents = this.getDependency(YTMViewManager).getView()?.webContents;
+      if (!ytmWebContents || event.sender !== ytmWebContents) {
+        log.warn("protectedapi: rejected bindPort from unauthorized sender");
+        event.ports[0]?.close();
+        return;
+      }
       this.setMainPort(event.ports[0]);
     });
 
@@ -25,7 +34,12 @@ export default class ProtectedAPIManager extends Service {
    * @param port
    */
   public setMainPort(port: MessagePortMain) {
+    const prevPort = this.mainPort;
     this.mainPort = port;
+    if (prevPort && prevPort !== port) {
+      prevPort.removeAllListeners();
+      prevPort.close();
+    }
     if (!this.mainPort) return;
 
     // Reset the ports on all APIs as when setting the main port the other ports are no longer valid
@@ -57,9 +71,15 @@ export default class ProtectedAPIManager extends Service {
   }
 }
 
+type PendingInvoke = {
+  resolve: (args: unknown[]) => void;
+  reject: (reason?: unknown) => void;
+  timer: NodeJS.Timeout;
+};
+
 export class ProtectedAPI extends EventEmitter {
   private port: MessagePortMain | null = null;
-  private waitingInvokes = new Map<string, (...args: unknown[]) => void>();
+  private waitingInvokes = new Map<string, PendingInvoke>();
 
   public readonly name;
 
@@ -68,9 +88,26 @@ export class ProtectedAPI extends EventEmitter {
     this.name = name;
   }
 
+  private rejectPendingInvokes(reason: Error) {
+    for (const [, pending] of this.waitingInvokes) {
+      clearTimeout(pending.timer);
+      pending.reject(reason);
+    }
+    this.waitingInvokes.clear();
+  }
+
   public setPort(port: MessagePortMain | null) {
+    const prevPort = this.port;
     this.port = port;
-    if (!this.port) return;
+    if (prevPort && prevPort !== port) {
+      prevPort.removeAllListeners();
+      prevPort.close();
+      this.rejectPendingInvokes(new Error(`ProtectedAPI '${this.name}' port was rebound`));
+    }
+    if (!this.port) {
+      this.rejectPendingInvokes(new Error(`ProtectedAPI '${this.name}' port was unbound`));
+      return;
+    }
 
     this.port.on("message", event => {
       if (event.data.op === ProtectedAPIOpCode.Message) {
@@ -78,16 +115,19 @@ export class ProtectedAPI extends EventEmitter {
       }
 
       if (event.data.op === ProtectedAPIOpCode.InvokeResponse) {
-        if (this.waitingInvokes.has(event.data.id)) {
-          const callback = this.waitingInvokes.get(event.data.id);
+        const pending = this.waitingInvokes.get(event.data.id);
+        if (pending) {
           this.waitingInvokes.delete(event.data.id);
-          if (callback) callback(...event.data.args);
+          clearTimeout(pending.timer);
+          pending.resolve(event.data.args);
         }
       }
     });
     this.port.on("close", () => {
+      if (this.port !== port) return;
       log.info(`protectedapi: api '${this.name}' port closed unbinding`);
       this.port = null;
+      this.rejectPendingInvokes(new Error(`ProtectedAPI '${this.name}' port closed`));
     });
     this.port.start();
 
@@ -113,25 +153,27 @@ export class ProtectedAPI extends EventEmitter {
    * @param args RPC arguments
    */
   public async invokeMessage(name: string, ...args: unknown[]): Promise<unknown[]> {
+    if (!this.port) {
+      throw new Error(`ProtectedAPI '${this.name}' port is not bound`);
+    }
+
     const invokeId = randomUUID();
     return new Promise((resolve, reject) => {
-      this.waitingInvokes.set(invokeId, (...args: unknown[]) => {
-        resolve(args);
-      });
+      const timer = setTimeout(() => {
+        if (this.waitingInvokes.has(invokeId)) {
+          this.waitingInvokes.delete(invokeId);
+          reject(new Error(`ProtectedAPI '${this.name}' invoke '${name}' timed out`));
+        }
+      }, 30 * 1000);
 
-      this.port?.postMessage({
+      this.waitingInvokes.set(invokeId, { resolve, reject, timer });
+
+      this.port!.postMessage({
         op: ProtectedAPIOpCode.Invoke,
         id: invokeId,
         name,
         args
       });
-
-      setTimeout(() => {
-        if (this.waitingInvokes.has(invokeId)) {
-          this.waitingInvokes.delete(invokeId);
-          reject();
-        }
-      }, 30 * 1000);
     });
   }
 }

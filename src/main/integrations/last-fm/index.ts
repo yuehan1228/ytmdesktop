@@ -74,8 +74,11 @@ export default class LastFM extends Integration {
       memoryStore.set("lastFMAuthenticationStep", 2);
     }
 
-    this.playerStateFunction = (state: PlayerState) =>
-      this.updatePlayerState(state);
+    this.playerStateFunction = (state: PlayerState) => {
+      void this.updatePlayerState(state).catch((err) => {
+        log.error("lastfm: failed to handle player state", err);
+      });
+    };
     this.playerSignalFunction = (signal: PlayerSignal) =>
       this.updateFromPlayerSignal(signal);
 
@@ -86,25 +89,36 @@ export default class LastFM extends Integration {
     if (!this.authenticateListener) {
       this.authenticateListener = async () => {
         const authStep = memoryStore.get("lastFMAuthenticationStep");
-        if (authStep === 0) {
-          memoryStore.set("lastFMAuthenticationStep", 1);
+        try {
+          if (authStep === 0) {
+            memoryStore.set("lastFMAuthenticationStep", 1);
 
-          const token = await this.lastFMClient?.getToken();
-          memoryStore.set("lastFMToken", token);
-          shell.openExternal(
-            `https://www.last.fm/api/auth/` +
-              `?api_key=${encodeURIComponent(LASTFM_API_KEY)}` +
-              `&token=${encodeURIComponent(token)}`,
-          );
-        } else if (authStep === 1) {
-          if (!this.lastFMClient) return;
+            const token = await this.lastFMClient?.getToken();
+            if (!token) {
+              throw new Error("Failed to obtain Last.fm auth token");
+            }
+            memoryStore.set("lastFMToken", token);
+            shell.openExternal(
+              `https://www.last.fm/api/auth/` +
+                `?api_key=${encodeURIComponent(LASTFM_API_KEY)}` +
+                `&token=${encodeURIComponent(token)}`,
+            );
+          } else if (authStep === 1) {
+            if (!this.lastFMClient) return;
 
-          const sessionKey = await this.lastFMClient.getSession(
-            memoryStore.get("lastFMToken") as string,
-          );
-          if (this.lastFMDetails) this.lastFMDetails.sessionKey = sessionKey;
-          this.saveSettings();
-          memoryStore.set("lastFMAuthenticationStep", 2);
+            const token = memoryStore.get("lastFMToken") as string;
+            if (!token) {
+              memoryStore.set("lastFMAuthenticationStep", 0);
+              return;
+            }
+            const sessionKey = await this.lastFMClient.getSession(token);
+            if (this.lastFMDetails) this.lastFMDetails.sessionKey = sessionKey;
+            await this.saveSettings();
+            memoryStore.set("lastFMAuthenticationStep", 2);
+          }
+        } catch (err) {
+          log.error("lastfm: authentication failed", err);
+          memoryStore.set("lastFMAuthenticationStep", 0);
         }
       };
       ipcMain.on("lastfm:authenticate", this.authenticateListener);
@@ -171,7 +185,7 @@ export default class LastFM extends Integration {
   private async maybeUpdateScrobble(state: PlayerState): Promise<void> {
     // TODO: Regression counterpart checking is removed - maybe consider it completely valid as it is not inherently the same video?
 
-    if (!state.videoDetails) return;
+    if (!state.videoDetails || !this.lastFMDetails) return;
     if (state.videoDetails.id === this.currentVideoId) return;
 
     const hasFullMetadata = state.hasFullMetadata;
@@ -179,9 +193,17 @@ export default class LastFM extends Integration {
       return;
     }
 
-    // Track must be longer than 30 seconds
+    // Track must be non-live and longer than 30 seconds
     // https://www.last.fm/api/scrobbling "When is a scrobble a scrobble?"
-    if (state.videoDetails.durationSeconds < 30) {
+    if (
+      state.videoDetails.isLive ||
+      !Number.isFinite(state.videoDetails.durationSeconds) ||
+      state.videoDetails.durationSeconds < 30
+    ) {
+      this.currentVideoId = state.videoDetails.id;
+      this.scrobbleTimeRequired = -1;
+      this.accumulatedPlaybackTime = -1;
+      this.hasScrobbled = true;
       return;
     }
 

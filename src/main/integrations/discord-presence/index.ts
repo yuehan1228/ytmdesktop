@@ -9,11 +9,14 @@ import { PlayerState, Thumbnail, VideoDetails, VideoState } from "~shared/player
 
 const DISCORD_CLIENT_ID = "1143202598460076053";
 
-function getHighestResThumbnail(thumbnails: Thumbnail[]): string {
-  return thumbnails.reduce(
-    (accumulator, current) => (current.height * current.width <= accumulator.height * accumulator.width ? accumulator : current),
-    thumbnails[0]
-  ).url;
+function getHighestResThumbnail(thumbnails: Thumbnail[]): string | null {
+  if (!thumbnails || thumbnails.length === 0) return null;
+  return (
+    thumbnails.reduce(
+      (accumulator, current) => (current.height * current.width <= accumulator.height * accumulator.width ? accumulator : current),
+      thumbnails[0]
+    )?.url ?? null
+  );
 }
 
 function getSmallImageKey(state: VideoState) {
@@ -71,6 +74,7 @@ export default class DiscordPresence extends Integration {
   private updateActivity() {
     if (this.activityDebounceTimeout) return;
     this.activityDebounceTimeout = setTimeout(() => {
+      this.activityDebounceTimeout = undefined;
       if (!this.videoDetails) {
         this.discordClient?.clearActivity();
         return;
@@ -83,13 +87,13 @@ export default class DiscordPresence extends Integration {
         details: stringLimit(title, 128, 2),
         details_url: `https://music.youtube.com/watch?v=${id}`,
         state: stringLimit(author, 128, 2),
-        state_url: `https://music.youtube.com/channel/${channelId}`,
+        state_url: channelId ? `https://music.youtube.com/channel/${channelId}` : undefined,
         timestamps: {
           start: this.videoState === VideoState.Playing ? Date.now() - this.progress * 1000 : undefined,
           end: this.videoState === VideoState.Playing ? Date.now() + (durationSeconds - this.progress) * 1000 : undefined
         },
         assets: {
-          large_image: (thumbnail?.length ?? 0) <= 256 ? thumbnail : "ytmd-logo",
+          large_image: thumbnail && thumbnail.length <= 256 ? thumbnail : "ytmd-logo",
           large_text: album ? stringLimit(album, 128, 2) : undefined,
           large_url: albumId ? `https://music.youtube.com/browse/${albumId}` : undefined,
           small_image: getSmallImageKey(this.videoState),
@@ -103,7 +107,6 @@ export default class DiscordPresence extends Integration {
           }
         ]
       });
-      this.activityDebounceTimeout = undefined;
     }, 1000);
   }
 
@@ -132,7 +135,7 @@ export default class DiscordPresence extends Integration {
     this.pauseTimeout = undefined;
     if (state.trackState == VideoState.Playing) return;
     this.pauseTimeout = setTimeout(() => {
-      if (!this.discordClient && !this.ready) return;
+      if (!this.discordClient || !this.ready) return;
       this.discordClient?.clearActivity();
       this.pauseTimeout = undefined;
     }, 30 * 1000);

@@ -1,11 +1,16 @@
 import crypto from "crypto";
 import { safeStorage } from "electron";
-import { FastifyReply, FastifyRequest, HookHandlerDoneFunction } from "fastify";
+import { FastifyReply, FastifyRequest } from "fastify";
 import { AuthToken } from "../../../../shared/integrations/companion-server/types";
 import ConfigStore from "../../../services/configstore";
 
 const temporaryCodeMap: {
-  [code: string]: { appId: string; appVersion: string; appName: string };
+  [code: string]: {
+    appId: string;
+    appVersion: string;
+    appName: string;
+    timer: NodeJS.Timeout;
+  };
 } = {};
 
 async function getUnusedCode() {
@@ -18,9 +23,10 @@ async function getUnusedCode() {
       if (Date.now() - generateStart > 3 * 1000) {
         clearInterval(interval);
         resolve(null);
+        return;
       }
 
-      code = `${crypto.randomInt(0, 9)}${crypto.randomInt(0, 9)}${crypto.randomInt(0, 9)}${crypto.randomInt(0, 9)}`;
+      code = `${crypto.randomInt(0, 10)}${crypto.randomInt(0, 10)}${crypto.randomInt(0, 10)}${crypto.randomInt(0, 10)}`;
       if (!temporaryCodeMap[code]) {
         clearInterval(interval);
         resolve(code);
@@ -36,14 +42,17 @@ export async function getTemporaryAuthCode(
 ) {
   const code = await getUnusedCode();
   if (code) {
+    const timer = setTimeout(() => {
+      if (temporaryCodeMap[code]?.timer === timer) {
+        delete temporaryCodeMap[code];
+      }
+    }, 60 * 1000);
     temporaryCodeMap[code] = {
       appId,
       appVersion,
       appName,
+      timer,
     };
-    setTimeout(() => {
-      delete temporaryCodeMap[code];
-    }, 60 * 1000);
   }
   return code;
 }
@@ -54,9 +63,10 @@ export function getIsTemporaryAuthCodeValidAndRemove(
 ) {
   if (temporaryCodeMap[code]) {
     if (temporaryCodeMap[code].appId === appId) {
-      const data = temporaryCodeMap[code];
+      const { appId: id, appVersion, appName, timer } = temporaryCodeMap[code];
+      clearTimeout(timer);
       delete temporaryCodeMap[code];
-      return data;
+      return { appId: id, appVersion, appName };
     }
   }
 
@@ -139,8 +149,14 @@ export async function isAuthValidAsync(
 
   let validSession = false;
   let id: string | null = null;
+  const authTokenHashBuf = Buffer.from(authTokenHash, "utf8");
   for (const authSession of authTokens) {
-    if (authSession.token == authTokenHash) {
+    if (typeof authSession.token !== "string") continue;
+    const sessionTokenBuf = Buffer.from(authSession.token, "utf8");
+    if (
+      sessionTokenBuf.length === authTokenHashBuf.length &&
+      crypto.timingSafeEqual(sessionTokenBuf, authTokenHashBuf)
+    ) {
       id = authSession.id;
       validSession = true;
       break;
@@ -161,11 +177,9 @@ export async function isAuthValidMiddlewareAsync(
 ) {
   const authToken = request.headers.authorization;
   if (!authToken) {
-    response.code(401);
-    response.send({
+    return response.code(401).send({
       error: "UNAUTHORIZED",
     });
-    return;
   }
 
   const [validSession, tokenId] = await isAuthValidAsync(
@@ -176,10 +190,8 @@ export async function isAuthValidMiddlewareAsync(
   if (validSession && !!tokenId) {
     request.authId = tokenId;
   } else {
-    response.code(401);
-    response.send({
+    return response.code(401).send({
       error: "UNAUTHORIZED",
     });
-    throw new Error("Unauthorized");
   }
 }

@@ -1049,8 +1049,20 @@ app.on("ready", async () => {
         };
       }
     });
+    const openSafeExternalUrl = (urlString: string) => {
+      try {
+        const parsed = new URL(urlString);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          shell.openExternal(parsed.toString());
+        } else {
+          log.warn(`Blocked opening unsafe URL protocol from changelog: ${urlString}`);
+        }
+      } catch {
+        log.warn(`Blocked opening invalid URL from changelog: ${urlString}`);
+      }
+    };
     changelogWindow.setWindowOpenHandler((details) => {
-      shell.openExternal(details.url);
+      openSafeExternalUrl(details.url);
 
       return {
         action: "deny",
@@ -1058,11 +1070,11 @@ app.on("ready", async () => {
     });
     changelogWindow.webContents?.on("will-navigate", (event) => {
       event.preventDefault();
-      shell.openExternal(event.url);
+      openSafeExternalUrl(event.url);
     });
     changelogWindow.webContents?.on("will-redirect", (event) => {
       event.preventDefault();
-      shell.openExternal(event.url);
+      openSafeExternalUrl(event.url);
     });
     changelogWindow.on("electronwindow-close", () => {
       configStore.set("metadata.appVersion", app.getVersion());
